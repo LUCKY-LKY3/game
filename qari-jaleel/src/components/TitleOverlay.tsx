@@ -168,7 +168,7 @@ export function TitleOverlay({
             <button
               type="button"
               onClick={() => onSelectMode('street_brawl')}
-              className="flex flex-col items-start justify-between bg-[#F59E0B] px-4 py-3 text-left text-[#141210] hover:bg-[#D97706] transition-colors"
+              className="flex flex-col items-start justify-between bg-[#F59E0B] px-4 py-3 text-left text-[#141210] hover:bg-[#D97706] active:scale-[0.98] transition-all"
             >
               <span className="flex items-center gap-2 text-sm font-black uppercase tracking-wide whitespace-nowrap">
                 <Swords className="h-4 w-4 shrink-0" />
@@ -182,7 +182,7 @@ export function TitleOverlay({
             <button
               type="button"
               onClick={() => onSelectMode('endless_mohalla')}
-              className="flex flex-col items-start justify-between border border-[#DC2626] bg-[#241312]/95 px-4 py-3 text-left text-[#F8F4EC] hover:border-[#F59E0B] hover:bg-[#2F1715] transition-colors"
+              className="flex flex-col items-start justify-between border border-[#DC2626] bg-[#241312]/95 px-4 py-3 text-left text-[#F8F4EC] hover:border-[#F59E0B] hover:bg-[#2F1715] active:scale-[0.98] transition-all"
             >
               <span className="flex items-center gap-1.5 text-[13px] font-black uppercase tracking-wide text-[#FCD34D] whitespace-nowrap">
                 <Flame className="h-4 w-4 shrink-0 text-[#EF4444]" />
@@ -202,7 +202,7 @@ export function TitleOverlay({
             <button
               type="button"
               onClick={() => onSelectMode('arcade')}
-              className="flex items-center justify-center gap-2 border border-[#F8F4EC]/25 bg-[#141210]/90 px-3 py-2.5 text-xs font-bold text-[#F8F4EC] hover:border-[#F59E0B] hover:text-[#F59E0B] transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 border border-[#F8F4EC]/25 bg-[#141210]/90 min-h-11 px-3 py-2.5 text-xs font-bold text-[#F8F4EC] hover:border-[#F59E0B] hover:text-[#F59E0B] active:scale-[0.97] transition-all whitespace-nowrap"
             >
               <Trophy className="h-3.5 w-3.5 shrink-0" />
               Arcade 1v1
@@ -211,7 +211,7 @@ export function TitleOverlay({
             <button
               type="button"
               onClick={() => onSelectMode('versus_2p')}
-              className="flex items-center justify-center gap-2 border border-[#F8F4EC]/25 bg-[#141210]/90 px-3 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:border-[#F59E0B] hover:text-[#F59E0B] transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 border border-[#F8F4EC]/25 bg-[#141210]/90 min-h-11 px-3 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:border-[#F59E0B] hover:text-[#F59E0B] active:scale-[0.97] transition-all whitespace-nowrap"
             >
               <Users className="h-3.5 w-3.5 shrink-0" />
               Local 2P
@@ -220,7 +220,7 @@ export function TitleOverlay({
             <button
               type="button"
               onClick={() => onSelectMode('practice_yard')}
-              className="flex items-center justify-center gap-2 border border-[#38BDF8]/45 bg-[#0B1F2A]/90 px-3 py-2.5 text-xs font-bold text-[#BAE6FD] hover:border-[#38BDF8] hover:text-[#F8F4EC] transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 border border-[#38BDF8]/45 bg-[#0B1F2A]/90 min-h-11 px-3 py-2.5 text-xs font-bold text-[#BAE6FD] hover:border-[#38BDF8] hover:text-[#F8F4EC] active:scale-[0.97] transition-all whitespace-nowrap"
             >
               <Dumbbell className="h-3.5 w-3.5 shrink-0" />
               Practice Yard
@@ -229,7 +229,7 @@ export function TitleOverlay({
             <button
               type="button"
               onClick={() => onSelectMode('daily_dhamaal')}
-              className="flex items-center justify-center gap-2 border border-[#F472B6]/50 bg-[#2A0F1E]/90 px-3 py-2.5 text-xs font-bold text-[#FBCFE8] hover:border-[#F472B6] hover:text-[#F8F4EC] transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 border border-[#F472B6]/50 bg-[#2A0F1E]/90 min-h-11 px-3 py-2.5 text-xs font-bold text-[#FBCFE8] hover:border-[#F472B6] hover:text-[#F8F4EC] active:scale-[0.97] transition-all whitespace-nowrap"
               title={`Daily Dhamaal: ${DAILY_INFO[todaysMod()].blurb}${dailyBest() > 0 ? ` Best today: ${dailyBest().toLocaleString()}` : ''}`}
             >
               <Flame className="h-3.5 w-3.5 shrink-0" />
@@ -241,7 +241,7 @@ export function TitleOverlay({
       </div>
       {showSettings && (
         <div className="safe-inset pointer-events-auto fixed inset-0 z-40 flex overflow-y-auto bg-[#141210]/88 p-4 short:p-2">
-          <div className="m-auto w-full max-w-sm border border-[#F8F4EC]/15 bg-[#1D1916] p-6 short:p-3">
+          <div className="m-auto w-full max-w-sm border border-[#F8F4EC]/15 bg-[#1D1916] p-6 landscape:max-w-xl short:p-3">
             <div className="flex items-center justify-between border-b border-[#F8F4EC]/10 pb-3">
               <h2 className="font-display text-3xl font-black text-[#F8F4EC]">Settings</h2>
               <button type="button" onClick={() => setShowSettings(false)} aria-label="Close settings" className="text-[#B6AA9A] hover:text-[#F8F4EC]">

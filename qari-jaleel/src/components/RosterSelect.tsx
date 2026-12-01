@@ -112,7 +112,7 @@ export function RosterSelect({
         <button
           type="button"
           onClick={onBackToTitle}
-          className="flex items-center gap-2 text-sm font-medium text-[#B6AA9A] hover:text-[#F8F4EC] transition-colors whitespace-nowrap shrink-0"
+          className="flex min-h-11 items-center gap-2 pr-3 text-sm font-medium text-[#B6AA9A] hover:text-[#F8F4EC] transition-colors whitespace-nowrap shrink-0"
         >
           <ArrowLeft className="h-4 w-4" />
           Menu
@@ -125,7 +125,7 @@ export function RosterSelect({
         <button
           type="button"
           onClick={handleStartMatchClick}
-          className="flex items-center gap-2 bg-[#F59E0B] px-5 py-2 text-xs font-bold text-[#141210] hover:bg-[#D97706] transition-colors whitespace-nowrap shrink-0 sm:text-sm short:px-3 short:py-1.5"
+          className="flex min-h-11 items-center gap-2 bg-[#F59E0B] px-5 py-2 text-xs font-black text-[#141210] shadow-[0_0_16px_rgba(245,158,11,0.45)] hover:bg-[#D97706] active:scale-95 transition-all whitespace-nowrap shrink-0 sm:text-sm short:px-3 short:py-1.5"
         >
           <Swords className="h-4 w-4" />
           {isEndless ? 'Start Endless Mohalla' : mode === 'practice_yard' ? 'Start Practice' : mode === 'daily_dhamaal' ? 'Start Daily Run' : isBrawl ? 'Start Street Brawl' : 'Start Match'}
@@ -139,8 +139,8 @@ export function RosterSelect({
               key={d}
               type="button"
               onClick={() => onSelectDifficulty(d)}
-              className={`px-2.5 py-0.5 text-xs font-semibold transition-colors ${
-                difficulty === d ? 'bg-[#DC2626] text-white' : 'text-[#B6AA9A] hover:text-[#F8F4EC]'
+              className={`min-h-9 px-4 py-1 text-xs font-bold transition-colors ${
+                difficulty === d ? 'bg-[#DC2626] text-white' : 'bg-[#26211D] text-[#B6AA9A] hover:text-[#F8F4EC]'
               }`}
             >
               {d === 'novice' ? 'Easy' : d === 'pehelwan' ? 'Normal' : 'Hard'}
