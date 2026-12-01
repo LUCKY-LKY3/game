@@ -68,7 +68,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       h.landingSquashTimer / 0.18
     );
     if (h.ridingBikeTimer <= 0 && h.action !== 'high_five' && !String(h.action).startsWith('powerup')) {
-      applyJiggle(h.rig, _dt, h.action === 'thrown' || (h.action === 'knockdown' && h.y > 0.15), 1);
+      applyJiggle(h.rig, _dt, h.action === 'thrown' || (h.action === 'knockdown' && h.y > 0.15), 1, { x: h.vx, y: h.vy, z: 0 });
     }
 
     // Seated motorbike posture while hero is riding Raju's Splendor!
@@ -173,7 +173,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       e.visualYaw
     );
     if (!hugged && !e.onBike && e.alive) {
-      applyJiggle(e.rig, _dt, (e.action === 'knockdown' || e.action === 'ko') && e.y > 0.12, e.spec.archetype === 'boss' ? 0.6 : 1);
+      applyJiggle(e.rig, _dt, (e.action === 'knockdown' || e.action === 'ko') && e.y > 0.12, e.spec.archetype === 'boss' ? 0.6 : 1, { x: e.vx, y: e.vy, z: e.vz });
     }
     // Tumbling: launched cousins tip over in the air, then roll once along the ground on a big landing
     const spinDir = e.vx >= 0 ? -1 : 1;
