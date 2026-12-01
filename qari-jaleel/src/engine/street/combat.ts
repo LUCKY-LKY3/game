@@ -1,4 +1,5 @@
 // Street brawl engine: combat methods (bound onto StreetBrawlEngine).
+import { jiggleHit } from '../jiggle';
 import { beatHit } from '../../utils/beat';
 import { getSettings } from '../../utils/settings';
 import { getMods } from '../../utils/upgrades';
@@ -410,6 +411,11 @@ export function damageEnemy(this: StreetBrawlEngine,
   const act = attacker ? String(attacker.action) : '';
   const hitKind = /sweep|axe/.test(act) ? 2 : /kick|knee|finisher/.test(act) ? 1 : act === 'rp' ? 3 : act === 'lp2' ? 3 : 0;
   e.rig.hitKind = hitKind === 0 && Math.random() < 0.35 ? 1 : hitKind;
+  if (e.spec.archetype !== 'boss' || heavy) {
+    const pushSign = attacker ? Math.sign(e.x - attacker.x || attacker.facing) : 1;
+    const pw = (heavy ? 1.0 : 0.55) + Math.min(0.5, damage * 0.02) + (launchVy >= 3.2 ? 0.4 : 0);
+    jiggleHit(e.rig, pushSign, e.spec.archetype === 'boss' ? pw * 0.5 : pw, e.rig.hitKind);
+  }
   // Sparks at the point of contact, at the right height
   const contactX = attacker ? e.x + Math.sign(attacker.x - e.x || 1) * 0.32 : e.x;
   const contactY = e.y + (e.rig.hitKind === 2 ? 0.5 : e.rig.hitKind === 1 ? 1.1 : 1.6);

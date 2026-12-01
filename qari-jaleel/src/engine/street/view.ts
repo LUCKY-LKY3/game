@@ -1,4 +1,5 @@
 // Street brawl engine: view methods (bound onto StreetBrawlEngine).
+import { applyJiggle } from '../jiggle';
 import { getSettings } from '../../utils/settings';
 import * as THREE from 'three';
 import { BrawlTargetEnemyHud, HudSnapshot } from '../../types/game';
@@ -66,6 +67,9 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       h.vy,
       h.landingSquashTimer / 0.18
     );
+    if (h.ridingBikeTimer <= 0 && h.action !== 'high_five' && !String(h.action).startsWith('powerup')) {
+      applyJiggle(h.rig, _dt, h.action === 'thrown' || (h.action === 'knockdown' && h.y > 0.15), 1);
+    }
 
     // Seated motorbike posture while hero is riding Raju's Splendor!
     if (h.ridingBikeTimer > 0) {
@@ -168,6 +172,9 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       e.phase2Rage,
       e.visualYaw
     );
+    if (!hugged && !e.onBike && e.alive) {
+      applyJiggle(e.rig, _dt, (e.action === 'knockdown' || e.action === 'ko') && e.y > 0.12, e.spec.archetype === 'boss' ? 0.6 : 1);
+    }
     // Tumbling: launched cousins tip over in the air, then roll once along the ground on a big landing
     const spinDir = e.vx >= 0 ? -1 : 1;
     if ((e.action === 'knockdown' || e.action === 'ko') && e.y > 0.08) {

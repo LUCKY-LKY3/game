@@ -1,4 +1,5 @@
 // Street brawl engine: enemyAI methods (bound onto StreetBrawlEngine).
+import { jiggleHit, jiggleLand } from '../jiggle';
 import { getSettings } from '../../utils/settings';
 import * as THREE from 'three';
 import { soundEngine } from '../sound';
@@ -35,6 +36,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
         e.y = 0;
         e.vy = 0;
         if (impact > 3.5) {
+          jiggleLand(e.rig, impact);
           this.spawnDust(e.x, e.z, impact);
           if (impact > 5.5) {
             this.shakeIntensity = Math.max(this.shakeIntensity, 0.12);
@@ -817,6 +819,7 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
           const resistKnockdown = ironLungi && Math.random() < 0.3;
           const knockDown = e.spec.archetype === 'boss' && !resistKnockdown;
           hero.rig.hitKind = [0, 1, 3][Math.floor(Math.random() * 3)];
+          jiggleHit(hero.rig, Math.sign(hero.x - e.x || e.facing), knockDown ? 1.5 : 0.8, hero.rig.hitKind);
           hero.action = knockDown ? 'knockdown' : 'hitstun';
           hero.actionTime = 0;
           hero.actionDuration = knockDown ? 0.92 : 0.3;
