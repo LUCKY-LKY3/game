@@ -9,7 +9,7 @@ export type FightingStyle =
   | 'kung_fu_master'
   | 'lazy_giant';
 
-export type HeadgearType = 'none' | 'headband' | 'turban' | 'sunglasses' | 'glasses' | 'tilak';
+export type HeadgearType = 'none' | 'headband' | 'turban' | 'sunglasses' | 'glasses' | 'tilak' | 'goggles';
 
 export type LowerOutfitStyle = 'rolled_trousers' | 'pathani_salwar' | 'split_dhoti';
 
@@ -43,6 +43,10 @@ export interface FighterAppearance {
   hasAxe?: boolean;
   /** Tailored henley-style top: no chest pocket or lapels */
   fittedTop?: boolean;
+  /** Round-1 arcade boss: orange vest, patches, bead necklace */
+  gadgetVest?: boolean;
+  /** Carries a giant glowing samosa in his right hand */
+  hasSamosa?: boolean;
 }
 
 export interface FighterStats {

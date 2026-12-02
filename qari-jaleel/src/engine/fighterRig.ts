@@ -1693,6 +1693,39 @@ export function createFighterRig(
     torso.add(axeGroup);
   }
 
+  // Gadget halwai look: orange vest panels over a patchwork kurta, beaded necklace
+  if (appearance.gadgetVest) {
+    const orangeMat = trackMat(new THREE.MeshStandardMaterial({ color: '#EF7B2C', roughness: 0.85, metalness: 0.02 }));
+    const sm = bodySpec.shoulderMass;
+    for (const sx of [-1, 1]) {
+      const panel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15 * sm, 0.34, 0.05)), orangeMat);
+      panel.position.set(sx * 0.14 * sm, 0.25, 0.27 + bellyFrontPad * 0.6);
+      panel.rotation.y = sx * 0.16;
+      torso.add(panel);
+      shirtParts.push(panel);
+    }
+    const patchCols = ['#7C3AED', '#F59E0B', '#0EA5E9', '#EF4444', '#22C55E'];
+    for (let i = 0; i < 5; i++) {
+      const patch = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.07, 0.07, 0.012)),
+        trackMat(new THREE.MeshStandardMaterial({ color: patchCols[i], roughness: 0.9 }))
+      );
+      patch.position.set(((i % 3) - 1) * 0.1, 0.0 + (i % 2) * 0.12, 0.31 + bellyFrontPad * 0.8);
+      patch.rotation.z = (i - 2) * 0.12;
+      torso.add(patch);
+      shirtParts.push(patch);
+    }
+    const beadCols = ['#EF4444', '#FACC15', '#22C55E', '#38BDF8', '#C084FC', '#F97316'];
+    const beadGeo = trackGeo(new THREE.SphereGeometry(0.019, 8, 6));
+    for (let i = 0; i < 13; i++) {
+      const t = (i / 12) * 2 - 1;
+      const bead = new THREE.Mesh(beadGeo, trackMat(new THREE.MeshStandardMaterial({ color: beadCols[i % beadCols.length], roughness: 0.4 })));
+      bead.position.set(t * 0.13, 0.5 - (1 - t * t) * 0.12, 0.19 + (1 - Math.abs(t)) * 0.05 + bellyFrontPad * 0.2);
+      torso.add(bead);
+      shirtParts.push(bead);
+    }
+  }
+
   // Sculpted anatomical neck & trapezius transition (seated solidly inside head base so zero gap on tilt)
   const neckPts: THREE.Vector2[] = [
     new THREE.Vector2(0.128, 0.53),
@@ -1822,6 +1855,30 @@ export function createFighterRig(
     const jewel = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.04)), brassMat);
     jewel.position.set(0, 0.205, 0.205);
     headgearGroup.add(wrap1, wrap2, jewel);
+  } else if (appearance.headgear === 'goggles') {
+    // Glowing tech goggles pushed up on the forehead
+    const strapMat = trackMat(new THREE.MeshStandardMaterial({ color: '#1C1C20', roughness: 0.6, metalness: 0.2 }));
+    const strap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.218, 0.218, 0.05, 22, 1, true)), strapMat);
+    strap.position.set(0, 0.17, -0.005);
+    (strap.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    const glowMat = trackMat(new THREE.MeshStandardMaterial({ color: '#0BE3F5', emissive: '#12D8FF', emissiveIntensity: 1.6, roughness: 0.15 }));
+    const greenMat = trackMat(new THREE.MeshStandardMaterial({ color: '#4ADE80', emissive: '#22FF7A', emissiveIntensity: 1.4, roughness: 0.2 }));
+    const lensRimGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 18));
+    const lensGeo2 = trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.054, 18));
+    for (const sx of [-1, 1]) {
+      const rimM = new THREE.Mesh(lensRimGeo, strapMat);
+      rimM.rotation.x = Math.PI / 2 - 0.35;
+      rimM.position.set(sx * 0.062, 0.2, 0.205);
+      const lensM = new THREE.Mesh(lensGeo2, sx === -1 ? glowMat : greenMat);
+      lensM.rotation.copy(rimM.rotation);
+      lensM.position.set(sx * 0.062, 0.2, 0.207);
+      headgearGroup.add(rimM, lensM);
+    }
+    const wireGeo = trackGeo(new THREE.TorusGeometry(0.05, 0.006, 6, 14, Math.PI * 1.5));
+    const wire = new THREE.Mesh(wireGeo, greenMat);
+    wire.position.set(0.17, 0.2, 0.06);
+    wire.rotation.set(0, Math.PI / 2, 0.4);
+    headgearGroup.add(strap, wire);
   } else if (appearance.headgear === 'sunglasses') {
     const lensMat = trackMat(
       new THREE.MeshPhysicalMaterial({
@@ -2097,6 +2154,45 @@ export function createFighterRig(
     );
     handStrap.position.set(0, 0.008, -0.002);
     fistGroup.add(handStrap);
+
+    // The Samosa Samrat's giant glowing samosa with a rune strap and gadget discs
+    if (appearance.hasSamosa && side === 1) {
+      const samosa = new THREE.Group();
+      const crust = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 3)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#E0A33A', emissive: '#FF8A1F', emissiveIntensity: 0.55, roughness: 0.62 }))
+      );
+      crust.rotation.set(Math.PI / 2, 0, Math.PI / 6);
+      crust.scale.set(1, 1, 0.9);
+      const glow = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.4, 0.4, 0.23, 3)),
+        trackMat(new THREE.MeshBasicMaterial({ color: '#FFB347', transparent: true, opacity: 0.22, depthWrite: false }))
+      );
+      glow.rotation.copy(crust.rotation);
+      const strapM = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.27, 0.028, 6, 3 * 8, Math.PI * 1.1)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#F4D38A', emissive: '#FFD27A', emissiveIntensity: 0.9, roughness: 0.4 }))
+      );
+      strapM.position.z = 0.0;
+      strapM.rotation.set(0, 0, 0.5);
+      const discMat = trackMat(new THREE.MeshStandardMaterial({ color: '#9AA3AB', metalness: 0.8, roughness: 0.3 }));
+      const discGlow = trackMat(new THREE.MeshStandardMaterial({ color: '#FFB347', emissive: '#FF9A2E', emissiveIntensity: 1.5 }));
+      for (let d = 0; d < 3; d++) {
+        const ang = d * 2.1 + 0.4;
+        const disc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 12)), discMat);
+        disc.rotation.x = Math.PI / 2;
+        disc.position.set(Math.cos(ang) * 0.2, Math.sin(ang) * 0.2 - 0.02, 0.115);
+        const core = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.056, 10)), discGlow);
+        core.rotation.x = Math.PI / 2;
+        core.position.copy(disc.position);
+        samosa.add(disc, core);
+      }
+      samosa.add(crust, glow, strapM);
+      samosa.position.set(0.02, -0.02, 0.2);
+      samosa.rotation.set(0.2, -0.67, -0.3);
+      samosa.scale.setScalar(1.15);
+      fistGroup.add(samosa);
+    }
 
     elbow.add(fistGroup);
 
