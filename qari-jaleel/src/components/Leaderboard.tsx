@@ -44,7 +44,7 @@ export function LeaderboardTable({
           const mine = e !== null && highlightTs !== undefined && e.ts === highlightTs;
           const color = mine ? '#FDE047' : i < 3 ? MEDALS[i] : '#F8F4EC';
           return (
-            <div key={i} className="contents" style={{ color }}>
+            <div key={i} className={i >= 3 ? 'contents short:hidden' : 'contents'} style={{ color }}>
               <div className="font-black">{i === 0 ? <Crown className="h-3.5 w-3.5" /> : i + 1}</div>
               <div className={`truncate font-bold uppercase ${mine ? 'animate-pulse' : ''}`}>
                 {e ? (

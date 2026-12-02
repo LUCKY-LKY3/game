@@ -3,7 +3,7 @@ import { ShareCardModal } from './ShareCard';
 import { equippedTitle } from '../utils/achievements';
 import { EndlessScoreEntry } from './Leaderboard';
 import logoUrl from '../assets/images/mafia-bhaiyas-logo.png?inline';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Award, Flame, Play, RotateCcw, Share2, Swords, Users } from 'lucide-react';
 import {
   BrawlRank,
@@ -30,10 +30,11 @@ export function PauseModal({
 }: PauseModalProps) {
   const [tab, setTab] = useState<'menu' | 'moves' | 'settings'>('menu');
   const isBrawl = isStreetBrawlMode(mode);
+  const [touchHelp, setTouchHelp] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false);
 
   return (
     <div className="safe-inset fixed inset-0 z-30 flex overflow-y-auto bg-[#141210]/88 p-4 short:p-2">
-      <div className="m-auto w-full max-w-lg border border-[#F8F4EC]/15 bg-[#1D1916] p-6 short:p-3">
+      <div className="m-auto w-full max-w-lg border border-[#F8F4EC]/15 bg-[#1D1916] p-6 landscape:max-w-3xl short:p-3">
         <div className="flex items-center justify-between border-b border-[#F8F4EC]/10 pb-4">
           <img src={logoUrl} alt="Mafia Bhaiyas" draggable={false} className="h-14 w-auto select-none" />
           <h2 className="sr-only">Match Paused</h2>
@@ -111,7 +112,33 @@ export function PauseModal({
             </button>
           </div>
         ) : (
-          <div className="mt-4 space-y-3 text-sm">
+          <div className="mt-3 space-y-2 text-sm">
+            <div className="flex gap-1">
+              {([true, false] as const).map((t) => (
+                <button
+                  key={String(t)}
+                  type="button"
+                  onClick={() => setTouchHelp(t)}
+                  className={`min-h-9 flex-1 text-xs font-black uppercase tracking-wider ${
+                    touchHelp === t ? 'bg-[#F59E0B] text-[#141210]' : 'bg-[#26211D] text-[#B6AA9A]'
+                  }`}
+                >
+                  {t ? 'Touch buttons' : 'Keyboard'}
+                </button>
+              ))}
+            </div>
+            {touchHelp ? (
+              <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 border-b border-[#F8F4EC]/10 pb-2 text-[13px] landscape:grid-cols-[1fr_auto_1fr_auto] landscape:gap-x-4">
+                {TOUCH_MOVES.filter((m) => !m.brawlOnly || isBrawl).map((m) => (
+                  <Fragment key={m.name}>
+                    <span className="text-[#F8F4EC]">{m.name}</span>
+                    <span className="font-mono-num text-xs font-bold" style={{ color: m.color }}>
+                      {m.how}
+                    </span>
+                  </Fragment>
+                ))}
+              </div>
+            ) : (
             <div className="grid grid-cols-[1fr_auto] gap-y-2 border-b border-[#F8F4EC]/10 pb-3">
               <span className="text-[#F8F4EC]">3-Hit Akhara Combo</span>
               <span className="font-mono-num text-xs text-[#F59E0B]">
@@ -162,6 +189,7 @@ export function PauseModal({
                 </>
               )}
             </div>
+            )}
             <p className="text-xs text-[#B6AA9A]">
               {isBrawl
                 ? 'Smash fruit carts and clay pots, kick stray cricket balls, throw cousins into Banyan stone pillars or water pumps, and press Switch if grabbed from behind!'
@@ -180,6 +208,21 @@ export function PauseModal({
     </div>
   );
 }
+
+const TOUCH_MOVES: { name: string; how: string; color: string; brawlOnly?: boolean }[] = [
+  { name: '3-hit combo + finisher', how: 'ATTACK, ATTACK, HEAVY', color: '#F59E0B' },
+  { name: 'Heavy hook / launcher', how: 'HEAVY', color: '#F59E0B' },
+  { name: 'Kick chain', how: 'KICK x3', color: '#FB923C' },
+  { name: 'Axe kick / low sweep', how: 'Push up or down + KICK', color: '#FB923C' },
+  { name: 'Flying kick', how: 'JUMP, then KICK', color: '#FB923C' },
+  { name: 'Block', how: 'Hold GUARD', color: '#60A5FA' },
+  { name: 'Sidestep dodge', how: 'Tap GUARD, or flick the stick', color: '#5EEAD4' },
+  { name: 'Grab, knee, throw', how: 'GRAB near a cousin, then ATTACK x3', color: '#C084FC', brawlOnly: true },
+  { name: 'Finish a dizzy cousin', how: 'GRAB him', color: '#FDE047', brawlOnly: true },
+  { name: 'Character power move', how: 'POWER (when full)', color: '#F59E0B' },
+  { name: 'Swap hero / rescue', how: 'SWAP, hold = assist', color: '#38BDF8', brawlOnly: true },
+  { name: 'Hop on the parked bike', how: 'Tap the HOP ON BIKE pill', color: '#FACC15', brawlOnly: true },
+];
 
 function formatClearTime(totalSec: number): string {
   const sec = Math.max(0, Math.round(totalSec));
@@ -269,18 +312,18 @@ export function MatchOverModal({
           onClose={() => setShowShare(false)}
         />
       )}
-      <div className="m-auto w-full max-w-2xl border border-[#F59E0B]/45 bg-[#1D1916] p-6 sm:p-8 short:p-3">
+      <div className="m-auto w-full max-w-2xl border border-[#F59E0B]/45 bg-[#1D1916] p-6 sm:p-8 short:max-w-4xl short:p-3">
         {isBrawl && hud.brawl ? (
-          <>
-            <img src={logoUrl} alt="Mafia Bhaiyas" draggable={false} className="mx-auto mb-3 h-12 w-auto select-none" />
+          <div className="short:grid short:grid-cols-[0.9fr_1.1fr] short:gap-x-4 short:items-start">
+            <img src={logoUrl} alt="Mafia Bhaiyas" draggable={false} className="mx-auto mb-3 h-12 w-auto select-none short:hidden" />
             {/* Top Scorecard Header with Squad Portraits & Bollywood Style Rank Seal */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between short:flex-row short:items-center short:gap-2">
               <div className="flex items-center gap-4">
                 <div className="flex shrink-0 items-center -space-x-3">
                   {[p1Profile, p2Profile].map((hero, i) => (
                     <div
                       key={hero.id + i}
-                      className={`h-20 w-20 overflow-hidden border-2 bg-[#141210] sm:h-24 sm:w-24 ${
+                      className={`h-20 w-20 overflow-hidden border-2 bg-[#141210] sm:h-24 sm:w-24 short:h-14 short:w-14 ${
                         i === 0 ? 'border-[#F59E0B] z-10' : 'border-[#38BDF8]'
                       }`}
                     >
@@ -309,7 +352,7 @@ export function MatchOverModal({
                         ? 'Village Street Brawl Victory'
                         : 'Squad Defeated'}
                   </div>
-                  <h2 className="mt-1 font-display text-4xl font-black leading-none text-[#F8F4EC] sm:text-5xl">
+                  <h2 className="mt-1 font-display text-4xl font-black leading-none text-[#F8F4EC] sm:text-5xl short:text-2xl">
                     {isEndless
                       ? `Survived ${scorecard?.endlessWave ?? hud.brawl.endlessWave} Waves!`
                       : brawlCleared
@@ -326,15 +369,15 @@ export function MatchOverModal({
               {scorecard && rankMeta && (
                 <div className="flex shrink-0 flex-row items-center gap-3 sm:flex-col sm:gap-1">
                   <div
-                    className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-4 shadow-[0_6px_24px_rgba(0,0,0,0.65)] ${rankMeta.border} ${rankMeta.bg}`}
+                    className={`flex h-20 w-20 short:h-12 short:w-12 flex-col items-center justify-center rounded-full border-4 shadow-[0_6px_24px_rgba(0,0,0,0.65)] ${rankMeta.border} ${rankMeta.bg}`}
                   >
                     <span
-                      className={`font-display text-5xl font-black leading-none ${rankMeta.text}`}
+                      className={`font-display text-5xl short:text-3xl font-black leading-none ${rankMeta.text}`}
                     >
                       {scorecard.rank}
                     </span>
                   </div>
-                  <div className="text-left sm:text-center">
+                  <div className="text-left sm:text-center short:hidden">
                     <div className="text-[10px] font-black tracking-[0.18em] text-[#F59E0B] uppercase">
                       Style Rank
                     </div>
@@ -349,28 +392,31 @@ export function MatchOverModal({
               )}
             </div>
 
+            <div className="short:contents">
             {isEndless && (
-              <EndlessScoreEntry
-                score={scorecard?.score ?? hud.brawl.score}
-                wave={scorecard?.endlessWave ?? hud.brawl.endlessWave}
-                fighterName={p1Profile.name}
-              />
+              <div className="short:col-start-2 short:row-span-2 short:row-start-1 short:min-w-0">
+                <EndlessScoreEntry
+                  score={scorecard?.score ?? hud.brawl.score}
+                  wave={scorecard?.endlessWave ?? hud.brawl.endlessWave}
+                  fighterName={p1Profile.name}
+                />
+              </div>
             )}
 
             {/* Clean Tabular Arcade Tally Grid */}
-            <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-[#F8F4EC]/12 py-5 sm:grid-cols-3">
+            <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-[#F8F4EC]/12 py-5 sm:grid-cols-3 short:col-start-1 short:row-start-2 short:mt-1 short:gap-y-1.5 short:py-2 short:grid-cols-4">
               <div>
                 <div className="text-xs text-[#B6AA9A]">
                   {isEndless ? 'Survival Time' : 'Clear Time'}
                 </div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-[#F8F4EC]">
+                <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#F8F4EC]">
                   {formatClearTime(scorecard?.clearTimeSec ?? 0)}
                 </div>
               </div>
 
               <div>
                 <div className="text-xs text-[#B6AA9A]">Highest Combo</div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-[#38BDF8]">
+                <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#38BDF8]">
                   {scorecard?.highestCombo ??
                     Math.max(hud.stats.p1MaxCombo, hud.stats.p2MaxCombo)}{' '}
                   Hits
@@ -379,7 +425,7 @@ export function MatchOverModal({
 
               <div>
                 <div className="text-xs text-[#B6AA9A]">Cousins Rickshaw&apos;d</div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-[#4ADE80]">
+                <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#4ADE80]">
                   {scorecard?.cousinsRickshawed ?? 0}
                 </div>
               </div>
@@ -399,38 +445,38 @@ export function MatchOverModal({
 
               <div>
                 <div className="text-xs text-[#B6AA9A]">Chai Coins Earned</div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-[#F59E0B]">+{scorecard?.coinsEarned ?? 0}</div>
+                <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#F59E0B]">+{scorecard?.coinsEarned ?? 0}</div>
               </div>
 
               {isEndless && (
                 <div>
                   <div className="text-xs text-[#B6AA9A]">Flawless Waves</div>
-                  <div className="font-mono-num mt-1 text-2xl font-bold text-[#4ADE80]">{scorecard?.flawlessWaves ?? 0}</div>
+                  <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#4ADE80]">{scorecard?.flawlessWaves ?? 0}</div>
                 </div>
               )}
               {isEndless && (
                 <div>
                   <div className="text-xs text-[#B6AA9A]">Chai &amp; Snacks</div>
-                  <div className="font-mono-num mt-1 text-2xl font-bold text-[#F59E0B]">{scorecard?.pickupsTaken ?? 0}</div>
+                  <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#F59E0B]">{scorecard?.pickupsTaken ?? 0}</div>
                 </div>
               )}
 
               {(scorecard?.challengesDone ?? 0) > 0 && (
                 <div>
                   <div className="text-xs text-[#B6AA9A]">Challenges</div>
-                  <div className="font-mono-num mt-1 text-2xl font-bold text-[#4ADE80]">{scorecard?.challengesDone}</div>
+                  <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#4ADE80]">{scorecard?.challengesDone}</div>
                 </div>
               )}
               {scorecard?.bestStyle && (
                 <div>
                   <div className="text-xs text-[#B6AA9A]">Best Style</div>
-                  <div className="font-mono-num mt-1 text-2xl font-bold text-[#F472B6]">{scorecard.bestStyle}</div>
+                  <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#F472B6]">{scorecard.bestStyle}</div>
                 </div>
               )}
 
               <div>
                 <div className="text-xs text-[#B6AA9A]">Finishers Landed</div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-[#FDE047]">
+                <div className="font-mono-num mt-1 text-2xl short:mt-0 short:text-base font-bold text-[#FDE047]">
                   {scorecard?.finishersLanded ?? 0}
                 </div>
               </div>
@@ -439,7 +485,7 @@ export function MatchOverModal({
                 <div className="text-xs text-[#B6AA9A]">
                   {isEndless ? 'Wave Reached' : "Cousins KO'd"}
                 </div>
-                <div className="font-mono-num mt-1 flex items-baseline gap-2 text-2xl font-bold text-[#F8F4EC]">
+                <div className="font-mono-num mt-1 flex items-baseline gap-2 text-2xl short:mt-0 short:text-base font-bold text-[#F8F4EC]">
                   <span>
                     {isEndless
                       ? `Wave ${scorecard?.endlessWave ?? hud.brawl.endlessWave}`
@@ -455,7 +501,7 @@ export function MatchOverModal({
 
               <div>
                 <div className="text-xs text-[#B6AA9A]">{scorecard?.dailyTitle ? `Daily · ${scorecard.dailyTitle} · best ${(scorecard.dailyBest ?? 0).toLocaleString()}` : 'Total Score'}</div>
-                <div className="font-mono-num mt-1 flex items-baseline gap-2 text-2xl font-bold text-[#F59E0B]">
+                <div className="font-mono-num mt-1 flex items-baseline gap-2 text-2xl short:mt-0 short:text-base font-bold text-[#F59E0B]">
                   <span>{hud.brawl.score.toLocaleString()}</span>
                   {scorecard?.isNewBestScore && (
                     <span className="text-[10px] font-black tracking-wider text-[#FDE047] uppercase">
@@ -465,7 +511,8 @@ export function MatchOverModal({
                 </div>
               </div>
             </div>
-          </>
+            </div>
+          </div>
         ) : (
           <>
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -535,7 +582,7 @@ export function MatchOverModal({
           </>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center gap-3 short:sticky short:bottom-0 short:z-10 short:mt-2 short:bg-[#1D1916] short:py-2">
           {mode === 'arcade' && winnerSide === 1 && hasNextArcadeOpponent && (
             <button
               type="button"

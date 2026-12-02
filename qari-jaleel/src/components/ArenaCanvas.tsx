@@ -1,3 +1,4 @@
+import { getSettings } from '../utils/settings';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -270,11 +271,16 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
 
     const forceHq = new URLSearchParams(window.location.search).has('hq'); // debug: ?hq forces full quality
     const isSoftwareGl = forceHq ? false : detectSoftwareWebGL();
+    // Graphics setting: auto picks Medium on weaker phones, Low turns shadows off and drops resolution
+    const gSetting = getSettings().graphics ?? 'auto';
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    const weakPhone = (window.matchMedia?.('(pointer: coarse)').matches ?? false) && (mem <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4);
+    const gLevel: 'low' | 'medium' | 'high' = gSetting === 'auto' ? (weakPhone ? 'medium' : 'high') : gSetting;
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: !isSoftwareGl && gLevel !== 'low',
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -282,10 +288,11 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
     renderer.toneMappingExposure = 1.08;
     // Phones: cap resolution at 1.5x (big saving, hard to see the difference); adapt down further if the frame rate drops
     const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    let pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isTouchDevice ? 1.5 : 2);
+    const prCap = gLevel === 'low' ? 1 : gLevel === 'medium' ? 1.25 : isTouchDevice ? 1.5 : 2;
+    let pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, prCap);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && gLevel !== 'low';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -431,8 +438,8 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
         if (perfFrames >= 90) {
           const avgMs = (perfAccum / perfFrames) * 1000;
           if (perfWarm) perfWarm = false; // first window includes shader compile hitches
-          else if (avgMs > 26 && pixelRatio > 0.8) {
-            pixelRatio = Math.max(0.75, pixelRatio - 0.25);
+          else if (avgMs > 26 && pixelRatio > (gLevel === 'low' ? 0.6 : 0.8)) {
+            pixelRatio = Math.max(gLevel === 'low' ? 0.5 : 0.75, pixelRatio - 0.25);
             renderer.setPixelRatio(pixelRatio);
             renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
           }

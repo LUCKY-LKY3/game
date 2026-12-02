@@ -119,6 +119,9 @@ export function SettingsPanel() {
             <Row label="Screen shake">
               <Choice value={s.shake} options={[['off', 'Off'], ['low', 'Low'], ['normal', 'Normal']]} onPick={(v) => updateSettings({ shake: v })} />
             </Row>
+            <Row label="Graphics (next match)">
+              <Choice value={s.graphics ?? 'auto'} options={[['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} onPick={(v) => updateSettings({ graphics: v })} />
+            </Row>
             <Row label="Damage numbers">
               <Toggle on={s.damageNumbers} onLabel="On" offLabel="Off" onClick={flip('damageNumbers')} />
             </Row>
