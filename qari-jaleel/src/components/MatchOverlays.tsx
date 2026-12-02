@@ -77,11 +77,11 @@ export function PauseModal({
         {tab === 'settings' ? (
           <SettingsPanel />
         ) : tab === 'menu' ? (
-          <div className="mt-5 flex flex-col gap-2.5">
+          <div className="mt-5 grid grid-cols-1 gap-2.5 landscape:grid-cols-2 short:mt-3">
             <button
               type="button"
               onClick={onResume}
-              className="flex items-center justify-center gap-2 bg-[#F59E0B] px-5 py-3 text-sm font-bold text-[#141210] hover:bg-[#D97706] transition-colors whitespace-nowrap"
+              className="flex min-h-12 items-center justify-center gap-2 bg-[#F59E0B] px-5 py-3 text-sm font-black text-[#141210] shadow-[0_0_14px_rgba(245,158,11,0.4)] hover:bg-[#D97706] active:scale-95 transition-all whitespace-nowrap landscape:col-span-2"
             >
               <Play className="h-4 w-4" />
               Resume Fight
@@ -89,7 +89,7 @@ export function PauseModal({
             <button
               type="button"
               onClick={onRestart}
-              className="flex items-center justify-center gap-2 border border-[#F8F4EC]/15 bg-[#26211D] px-5 py-3 text-sm font-semibold text-[#F8F4EC] hover:border-[#F59E0B] transition-colors whitespace-nowrap"
+              className="flex min-h-12 items-center justify-center gap-2 border border-[#F8F4EC]/15 bg-[#26211D] px-3 py-3 text-sm font-semibold text-[#F8F4EC] hover:border-[#F59E0B] active:scale-95 transition-all whitespace-nowrap"
             >
               <RotateCcw className="h-4 w-4" />
               Restart Match
@@ -97,7 +97,7 @@ export function PauseModal({
             <button
               type="button"
               onClick={onBackToRoster}
-              className="flex items-center justify-center gap-2 border border-[#F8F4EC]/15 bg-[#26211D] px-5 py-3 text-sm font-semibold text-[#F8F4EC] hover:border-[#F59E0B] transition-colors whitespace-nowrap"
+              className="flex min-h-12 items-center justify-center gap-2 border border-[#F8F4EC]/15 bg-[#26211D] px-3 py-3 text-sm font-semibold text-[#F8F4EC] hover:border-[#F59E0B] active:scale-95 transition-all whitespace-nowrap"
             >
               <Users className="h-4 w-4" />
               {isBrawl ? 'Change Squad' : 'Change Fighters & Stage'}
@@ -105,7 +105,7 @@ export function PauseModal({
             <button
               type="button"
               onClick={onBackToTitle}
-              className="mt-1 px-5 py-2.5 text-sm font-medium text-[#B6AA9A] hover:text-[#F8F4EC] transition-colors whitespace-nowrap"
+              className="min-h-11 border border-[#F8F4EC]/10 px-5 py-2.5 text-sm font-medium text-[#B6AA9A] hover:text-[#F8F4EC] active:scale-95 transition-all whitespace-nowrap landscape:col-span-2"
             >
               Return to Main Menu
             </button>
