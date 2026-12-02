@@ -1,3 +1,5 @@
+import { getArcadeBosses } from './utils/bossPortraits';
+import { getBossTraits } from './data/arcadeBosses';
 import { RotateHint } from './components/RotateHint';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -90,6 +92,7 @@ export default function App() {
   // Arcade 4-stage tournament ladder state
   const [arcadeBracket, setArcadeBracket] = useState<string[]>([]);
   const [arcadeStageIdx, setArcadeStageIdx] = useState(0);
+  const [arcadeBosses, setArcadeBosses] = useState<FighterProfile[]>([]);
 
   // Match HUD & controls state
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -152,18 +155,18 @@ export default function App() {
   const activeP2Profile = useMemo(() => {
     if (mode === 'arcade' && screen === 'PLAYING' && arcadeBracket.length > 0) {
       const oppId = arcadeBracket[arcadeStageIdx];
-      return allFighters.find((f) => f.id === oppId) ?? starterRoster[1];
+      return arcadeBosses.find((f) => f.id === oppId) ?? allFighters.find((f) => f.id === oppId) ?? starterRoster[1];
     }
     return allFighters.find((f) => f.id === p2Id) ?? starterRoster[1];
-  }, [mode, screen, arcadeBracket, arcadeStageIdx, allFighters, p2Id, starterRoster]);
+  }, [mode, screen, arcadeBracket, arcadeBosses, arcadeStageIdx, allFighters, p2Id, starterRoster]);
 
   const activeStageId: StageId = useMemo(() => {
     if (mode === 'arcade' && screen === 'PLAYING') {
-      const stages: StageId[] = ['banyan_akhara', 'chai_chowk', 'mela_dusk', 'banyan_akhara'];
-      return stages[arcadeStageIdx % stages.length];
+      const bossId = arcadeBracket[arcadeStageIdx];
+      return getBossTraits(bossId)?.stage ?? 'banyan_akhara';
     }
     return stageId;
-  }, [mode, screen, arcadeStageIdx, stageId]);
+  }, [mode, screen, arcadeStageIdx, arcadeBracket, stageId]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -193,13 +196,12 @@ export default function App() {
     soundEngine.playUiSelect();
     setPaused(false);
     if (mode === 'arcade') {
-      // Build 4-opponent village ladder prioritizing custom friends alongside starter champions!
-      const others = allFighters.filter((f) => f.id !== p1Profile.id);
-      const customOthers = others.filter((f) => f.isCustom);
-      const starterOthers = others.filter((f) => !f.isCustom);
-      const bracket = [...customOthers, ...starterOthers].slice(0, 4).map((f) => f.id);
-      setArcadeBracket(bracket.length > 0 ? bracket : [starterRoster[1].id]);
-      setArcadeStageIdx(0);
+      // Arcade is a ladder of five big bosses, each tougher than the last
+      const bosses = getArcadeBosses();
+      setArcadeBosses(bosses);
+      setArcadeBracket(bosses.map((b) => b.id));
+      const dbg = Number(new URLSearchParams(window.location.search).get('boss')); // debug: ?boss=N starts at boss N
+      setArcadeStageIdx(dbg >= 1 && dbg <= bosses.length ? dbg - 1 : 0);
     }
     setMatchLoading(true);
     window.setTimeout(() => setMatchLoading(false), MATCH_MS);

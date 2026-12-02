@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FighterProfile } from '../types/game';
+import { getBossFaceSpec } from '../data/arcadeBosses';
 
 /**
  * Per-character 3D anatomical facial proportions, expression, hair, and beard specifications
@@ -29,6 +30,8 @@ export interface CharacterFaceSculptSpec {
 
 export function getCharacterFaceSculptSpec(profile: FighterProfile): CharacterFaceSculptSpec {
   const { id, appearance } = profile;
+  const bossFace = getBossFaceSpec(id);
+  if (bossFace) return bossFace;
 
   switch (id) {
     case 'qari_jaleel':

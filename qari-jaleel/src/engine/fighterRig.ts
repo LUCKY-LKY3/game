@@ -8,6 +8,7 @@ import {
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
 import { mergeStatic } from './mergeStatic';
+import { getBossBodySpec } from '../data/arcadeBosses';
 
 export interface CharacterBodySpec {
   heightScale: number;
@@ -23,6 +24,8 @@ export interface CharacterBodySpec {
 export function getCharacterBodySpec(profile: FighterProfile): CharacterBodySpec {
   const buildScale = profile.appearance.buildScale || 1.0;
   const isPehelwan = profile.archetype === 'pehelwan' || buildScale >= 1.09;
+  const bossBody = getBossBodySpec(profile.id);
+  if (bossBody) return bossBody;
 
   switch (profile.id) {
     case 'rebel_striker':

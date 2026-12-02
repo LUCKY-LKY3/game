@@ -1,3 +1,4 @@
+import { getBossTraits } from '../data/arcadeBosses';
 import * as THREE from 'three';
 import { FIGHTER_LINES, nickOf, RIVAL_LINES } from '../data/jokes';
 import {
@@ -260,6 +261,8 @@ interface FighterRuntime {
   trailHp: number;
   recoverableHp: number;
   rage: number;
+  /** Boss rage phase (below 40% health) has started */
+  phase2: boolean;
   roundsWon: number;
   action: CombatAction;
   actionTimer: number;
@@ -458,7 +461,7 @@ export class AkharaCombatEngine {
     startX: number,
     facing: 1 | -1
   ): FighterRuntime {
-    const maxHp = 100 + Math.round((profile.stats.defense - 6) * 4);
+    const maxHp = Math.round((100 + Math.round((profile.stats.defense - 6) * 4)) * (getBossTraits(profile.id)?.hpMult ?? 1));
     return {
       side,
       profile,
@@ -475,6 +478,7 @@ export class AkharaCombatEngine {
       trailHp: maxHp,
       recoverableHp: 0,
       rage: 0,
+      phase2: false,
       roundsWon: 0,
       action: 'idle',
       actionTimer: 0,
@@ -522,6 +526,11 @@ export class AkharaCombatEngine {
     this.resetFighterForRound(this.p1, -2.15, 1);
     this.resetFighterForRound(this.p2, 2.15, -1);
     soundEngine.playRoundStart();
+    const bossT = getBossTraits(this.p2.profile.id);
+    if (bossT) {
+      this.subAnnouncement = bossT.passive;
+      if (num === 1) this.setSpeechBubble(this.p2, bossT.intro, 3.6);
+    }
   }
 
   private resetFighterForRound(f: FighterRuntime, x: number, facing: 1 | -1) {
@@ -533,6 +542,7 @@ export class AkharaCombatEngine {
     f.vz = 0;
     f.facing = facing;
     f.hp = f.maxHp;
+    f.phase2 = false;
     f.trailHp = f.maxHp;
     f.recoverableHp = 0;
     f.action = 'idle';
@@ -603,9 +613,36 @@ export class AkharaCombatEngine {
     f.calloutSeq += 1;
   }
 
+  /** Boss tuning (all 1 / 0 for normal fighters) */
+  private speedOf(f: FighterRuntime): number {
+    const t = getBossTraits(f.profile.id);
+    return t ? t.speedMult * (f.phase2 ? 1.2 : 1) : 1;
+  }
+  private dmgOf(f: FighterRuntime): number {
+    const t = getBossTraits(f.profile.id);
+    return t ? t.dmgMult * (f.phase2 ? 1.25 : 1) : 1;
+  }
+  private armorOf(f: FighterRuntime): number {
+    const t = getBossTraits(f.profile.id);
+    return t ? Math.min(0.8, t.armor + (f.phase2 ? 0.3 : 0)) : 0;
+  }
+  private checkPhase2(f: FighterRuntime) {
+    const t = getBossTraits(f.profile.id);
+    if (t?.phase2 && !f.phase2 && this.phase === 'FIGHTING' && f.hp > 0 && f.hp < f.maxHp * 0.4) {
+      f.phase2 = true;
+      f.rage = 100;
+      this.pushCallout(f, 'MOOCH MODE!');
+      this.setSpeechBubble(f, 'Now you have made me ANGRY!', 2.6);
+      this.rageFlashTimer = 0.72;
+      this.rageFlashSide = f.side;
+      this.shakeIntensity = 0.4;
+      soundEngine.playRageActivate();
+    }
+  }
+
   private startAction(f: FighterRuntime, action: CombatAction, durationOverride?: number) {
     const spec = MOVE_DATA[action];
-    const speedFactor = 1.12 - (f.profile.stats.speed - 5) * 0.025;
+    const speedFactor = (1.12 - (f.profile.stats.speed - 5) * 0.025) / this.speedOf(f);
     const cost = energyCost(action, this.difficulty === 'grandmaster' ? 1.2 : this.difficulty === 'novice' ? 0.75 : 1);
     const gassed = cost > 0 && f.energy < TIRED_AT;
     if (cost > 0) {
@@ -645,12 +682,15 @@ export class AkharaCombatEngine {
     const dz = Math.abs(opp.z - ai.z);
     const towardRight = dx > 0;
 
+    this.checkPhase2(ai);
+    const bt = getBossTraits(ai.profile.id);
     const aggro =
-      this.difficulty === 'grandmaster' ? 0.82 : this.difficulty === 'pehelwan' ? 0.58 : 0.34;
+      (this.difficulty === 'grandmaster' ? 0.82 : this.difficulty === 'pehelwan' ? 0.58 : 0.34) + (bt?.aggroBonus ?? 0) + (ai.phase2 ? 0.15 : 0);
     // Mashing the same move makes the AI read it and block more
     const blockChance =
       (this.difficulty === 'grandmaster' ? 0.72 : this.difficulty === 'pehelwan' ? 0.48 : 0.22) +
-      Math.min(0.35, opp.repeatCount * 0.1);
+      Math.min(0.35, opp.repeatCount * 0.1) +
+      (bt?.blockBonus ?? 0);
     const lvl = this.difficulty === 'grandmaster' ? 2 : this.difficulty === 'pehelwan' ? 1 : 0;
 
     // Punish a missed swing, or counter straight out of a successful guard
@@ -683,7 +723,7 @@ export class AkharaCombatEngine {
 
       const oppAttacking = Boolean(MOVE_DATA[opp.action]);
       if (oppAttacking && dist < 2.3 && Math.random() < blockChance) {
-        ai.aiGoal = Math.random() < 0.28 ? 'sidestep' : 'guard';
+        ai.aiGoal = Math.random() < 0.28 + (bt?.sidestep ?? 0) ? 'sidestep' : 'guard';
       } else if (dist > 2.2) {
         ai.aiGoal = 'approach';
       } else if (dist < 1.15 && Math.random() < 0.3) {
@@ -882,8 +922,8 @@ export class AkharaCombatEngine {
     }
 
     // 6. Double Dragon 8-Way Belt-Scrolling Movement (Left/Right along X, Up/Down deeper/closer along Z)
-    const moveSpeedX = 3.45 + (f.profile.stats.speed - 5) * 0.24;
-    const moveSpeedZ = 2.65 + (f.profile.stats.speed - 5) * 0.16;
+    const moveSpeedX = (3.45 + (f.profile.stats.speed - 5) * 0.24) * this.speedOf(f);
+    const moveSpeedZ = (2.65 + (f.profile.stats.speed - 5) * 0.16) * this.speedOf(f);
     const dirX = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
     const dirZ = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
 
@@ -996,7 +1036,7 @@ export class AkharaCombatEngine {
 
     // Counter-hit bonus if defender was mid-startup
     const isCounter = Boolean(MOVE_DATA[defender.action]) && !isRageMulti;
-    const appliedDamage = Math.round((isCounter ? finalDamage * 1.2 : finalDamage) * (defender.markTimer > 0 ? 1.25 : 1));
+    const appliedDamage = Math.round((isCounter ? finalDamage * 1.2 : finalDamage) * (defender.markTimer > 0 ? 1.25 : 1) * this.dmgOf(attacker));
 
     if (this.phase === 'FIGHTING') {
       defender.hp = Math.max(0, defender.hp - appliedDamage);
@@ -1030,7 +1070,7 @@ export class AkharaCombatEngine {
     }
 
     // Rage generation
-    attacker.rage = Math.min(100, attacker.rage + spec.rageGain);
+    attacker.rage = Math.min(100, attacker.rage + spec.rageGain * (getBossTraits(attacker.profile.id)?.rageMul ?? 1));
     defender.rage = Math.min(100, defender.rage + Math.round(appliedDamage * 1.1));
 
     // Hitstop, camera shake & callouts
@@ -1098,6 +1138,21 @@ export class AkharaCombatEngine {
       this.pushCallout(attacker, '-25% STOCK CRASH');
     }
 
+    // Boss passives: chilli burn on every 4th hit, and armour against light hits
+    const atkTraits = getBossTraits(attacker.profile.id);
+    if (atkTraits?.chilli && attacker.comboCount > 0 && attacker.comboCount % 4 === 0 && !causesKnockdown) {
+      defender.hp = Math.max(1, defender.hp - 6);
+      this.pushCallout(attacker, 'CHILLI BURN!');
+      this.spawnParticles(defender.x, 1.3, defender.z, 14, '#EF4444', 3.6, 1.1);
+      this.startAction(defender, 'hitstun', 0.95);
+      return;
+    }
+    const armor = this.armorOf(defender);
+    if (!causesKnockdown && !spec.heavy && armor > 0 && Math.random() < armor) {
+      this.pushCallout(defender, 'NO FLINCH!');
+      defender.vx *= 0.2;
+      return;
+    }
     if (causesKnockdown) {
       this.startAction(defender, 'knockdown', 0.88);
     } else {
@@ -1762,7 +1817,7 @@ export class AkharaCombatEngine {
       if (this.chatterTimer <= 0) {
         const f = Math.random() < 0.5 ? this.p1 : this.p2;
         this.chatterTimer = f.profile.id === 'rebel_tactician' ? 4 + Math.random() * 3 : 8 + Math.random() * 7;
-        const lines = FIGHTER_LINES[f.profile.id];
+        const lines = FIGHTER_LINES[f.profile.id] ?? getBossTraits(f.profile.id)?.lines;
         if (lines && !String(f.action).includes('powerup')) {
           const foe = f === this.p1 ? this.p2 : this.p1;
           const pool = Math.random() < 0.25 ? RIVAL_LINES : lines;

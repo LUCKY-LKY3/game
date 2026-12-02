@@ -20,6 +20,7 @@ import {
   STAGE_CONFIGS,
 } from '../data/roster';
 import { assistComboFor, getCombo } from '../data/combos';
+import { ARCADE_BOSS_IDS, getArcadeBossProfile, getBossTraits } from '../data/arcadeBosses';
 
 interface RosterSelectProps {
   mode: GameMode;
@@ -241,15 +242,25 @@ export function RosterSelect({
             {mode === 'arcade' ? (
               <div className="flex flex-col justify-center border border-[#F8F4EC]/12 bg-[#1D1916] p-4 short:p-2">
                 <div className="text-xs font-semibold text-[#DC2626]">
-                  4-Stage Village Tournament Ladder
+                  5-Boss Village Gauntlet
                 </div>
                 <h2 className="mt-1 font-display text-3xl font-black text-[#F8F4EC] short:text-lg">
-                  Defeat the Village Champions
+                  Beat the Five Big Bosses
                 </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#B6AA9A] short:hidden">
-                  Your custom imported friends automatically enter the challenger bracket alongside
-                  the village regulars across all 3 arenas.
-                </p>
+                <ol className="mt-1.5 space-y-0.5 text-xs text-[#B6AA9A] short:text-[10px]">
+                  {ARCADE_BOSS_IDS.map((id, i) => {
+                    const b = getArcadeBossProfile(id)!;
+                    const t = getBossTraits(id)!;
+                    return (
+                      <li key={id} className="flex items-baseline gap-2">
+                        <span className="font-mono-num w-4 text-[#DC2626]">{i + 1}</span>
+                        <span className="font-bold text-[#F8F4EC]">{b.name}</span>
+                        <span className="truncate text-[#B6AA9A] short:hidden">{t.blurb}</span>
+                        <span className="ml-auto shrink-0 text-[#F59E0B]">{'★'.repeat(i + 1)}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
                 <div className="mt-3 flex items-center gap-2">
                   <span className="text-xs text-[#B6AA9A]">AI Difficulty:</span>
                   <div className="flex items-center gap-1 bg-[#141210] p-1">
