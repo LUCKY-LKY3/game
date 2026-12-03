@@ -61,6 +61,7 @@ export function evaluateHeroAttackHits(this: StreetBrawlEngine, hero: HeroRuntim
     const dz = Math.abs(pot.z - hero.z);
     if ((is360Sweep ? Math.abs(dx) <= effectiveRangeX : dx >= -0.45 && dx <= effectiveRangeX + 0.35) && dz <= 1.15) {
       this.stage.smashPot(pot);
+      this.runStats.pots++;
       soundEngine.playPotSmash();
       this.spawnParticles(pot.x, 0.6, pot.z, 16, 4.4);
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.14);
@@ -317,6 +318,7 @@ export function smashPropFx(this: StreetBrawlEngine, sp: import('../streetStage'
   soundEngine.playWoodWhack();
   this.spawnParticles(sp.x, 1.0, sp.z, 8, 3.2);
   if (this.stage.hitSmashProp(sp, dmg, dirX)) {
+    this.runStats.props++;
     soundEngine.playPotSmash();
     this.spawnParticles(sp.x, 1.1, sp.z, 22, 5);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.26);
@@ -337,6 +339,9 @@ export function damageEnemy(this: StreetBrawlEngine,
   launchVy: number,
   popupText?: string
 ) {
+  this.runStats.damageDealt += Math.round(damage);
+  if (attacker) this.runStats.hits++;
+  if (!attacker && popupText === 'SHEEP ATTACK!') this.runStats.sheep++;
   this.gagOnHit(e, Boolean(attacker));
   // Thali Tiwari's steel plate soaks up light frontal hits; heavy hits, launchers or flanking break through
   if (e.spec.trait === 'shield' && e.alive) {
@@ -650,6 +655,7 @@ export function checkHeroPickups(this: StreetBrawlEngine, hero: HeroRuntime) {
           '#22C55E'
         );
         this.pickupSeq++;
+        this.runStats.chai++;
         this.pickupToast = this.hasBoon('kadak_chai')
           ? `KADAK CHAI! +${healAmt} HP & 5s SUPER-ARMOR!`
           : `HOT KULHAD CHAI! +${healAmt} HP`;
@@ -668,6 +674,7 @@ export function checkHeroPickups(this: StreetBrawlEngine, hero: HeroRuntime) {
         this.syncHeroWeaponVisuals(hero);
         this.stage.consumePickup(p);
         soundEngine.playPickup(false);
+        if (p.kind === 'coconut') this.runStats.coconuts++;
         this.pickupSeq++;
         this.pickupToast =
           p.kind === 'lathi'

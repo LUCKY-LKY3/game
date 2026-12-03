@@ -99,6 +99,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
         if (!hay.intact) continue;
         if (Math.hypot(e.x - hay.x, e.z - hay.z) <= 1.35) {
           this.stage.triggerHaystackExplosion(hay);
+          this.runStats.haystacks++;
           soundEngine.playHaystackBoom();
           this.spawnParticles(hay.x, 1.0, hay.z, 26, 5.4);
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.34);
@@ -184,6 +185,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
           const pot = this.stage.pots[pi];
           if (!pot.broken && Math.hypot(e.x - pot.x, e.z - pot.z) <= 1.05) {
             this.stage.smashPot(pot);
+            this.runStats.pots++;
             soundEngine.playPotSmash();
             this.spawnParticles(pot.x, 0.6, pot.z, 14, 4.0);
             bounced = true;
@@ -804,6 +806,10 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
           ? Math.round(baseDmg * 0.5)
           : baseDmg;
       hero.hp = Math.max(0, hero.hp - dmg);
+      if (!blocked) {
+        this.runStats.hitsTaken++;
+        this.runStats.damageTaken += dmg;
+      }
       hero.rage = Math.min(100, hero.rage + (blocked ? 5 : 10));
       hero.hitFlash = blocked ? 0.35 : 0.9;
 

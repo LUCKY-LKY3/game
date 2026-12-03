@@ -18,6 +18,13 @@ export function styleMult(this: StreetBrawlEngine): number {
 
 /** Add style for a named moment. `move` (hit only) is the attack used: repeating the same one earns almost nothing. */
 export function addStyle(this: StreetBrawlEngine, kind: 'hit' | 'dodge' | 'parry' | 'guardbreak' | 'beat' | 'finisher' | 'throw' | 'blocked', move?: string) {
+  const rc = this.runStats;
+  if (kind === 'dodge') rc.dodges++;
+  else if (kind === 'parry') rc.parries++;
+  else if (kind === 'guardbreak') rc.guardBreaks++;
+  else if (kind === 'throw') rc.throws++;
+  else if (kind === 'beat') rc.onBeat++;
+  else if (kind === 'finisher') rc.finishers++;
   let gain = 0;
   if (kind === 'hit') {
     const recent = this.styleRecent;

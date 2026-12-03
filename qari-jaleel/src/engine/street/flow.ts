@@ -394,9 +394,12 @@ export function computeScorecard(this: StreetBrawlEngine, victory: boolean): Bra
   addCoins(coinsEarned);
   if (!this.practiceMode) {
     recordStreetRun({
-      endless: this.endlessMode,
+      mode: this.endlessMode ? 'endless' : this.dailyMod ? 'daily' : 'street',
       victory,
       cousins: this.totalDefeated,
+      rickshawed: this.cousinsRickshawed,
+      bestStyle: this.bestStyle,
+      counters: this.runStats,
       bosses: this.bossesDefeated,
       timeSec: clearTimeSec,
       combo: highestCombo,

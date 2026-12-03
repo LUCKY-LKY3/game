@@ -945,6 +945,7 @@ export function triggerJumpGroundSlamImpact(this: StreetBrawlEngine, hero: HeroR
     const pot = this.stage.pots[i];
     if (!pot.broken && Math.hypot(pot.x - hero.x, pot.z - hero.z) <= 2.5) {
       this.stage.smashPot(pot);
+      this.runStats.pots++;
       soundEngine.playPotSmash();
       this.spawnParticles(pot.x, 0.5, pot.z, 12, 3.8);
     }

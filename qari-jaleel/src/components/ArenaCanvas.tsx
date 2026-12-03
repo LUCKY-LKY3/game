@@ -51,7 +51,7 @@ interface ArenaCanvasProps {
   attractMode: boolean;
   paused: boolean;
   onHudUpdate: (snapshot: HudSnapshot) => void;
-  onMatchFinish?: (winnerSide: 1 | 2) => void;
+  onMatchFinish?: (winnerSide: 1 | 2, stats?: import('../types/game').MatchStats) => void;
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -472,7 +472,7 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
           !matchFinishReported
         ) {
           matchFinishReported = true;
-          onMatchFinishRef.current?.(snap.stats.winnerSide);
+          onMatchFinishRef.current?.(snap.stats.winnerSide, snap.stats);
         }
         if (snap.phase !== 'MATCH_OVER') {
           matchFinishReported = false;

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Difficulty,
   FighterProfile,
+  MatchStats,
   GameMode,
   GameScreen,
   HudSnapshot,
@@ -103,6 +104,7 @@ export default function App() {
   const [showTouchControls, setShowTouchControls] = useState(true);
 
   const arenaRef = useRef<ArenaCanvasHandle | null>(null);
+  const fightStartRef = useRef(Date.now());
   // Splash with the logo while the game boots (BOOT_MS) and briefly while a match is set up (MATCH_MS)
   const [bootLoading, setBootLoading] = useState(true);
   const [matchLoading, setMatchLoading] = useState(false);
@@ -195,6 +197,7 @@ export default function App() {
 
 
   const handleStartMatch = () => {
+    fightStartRef.current = Date.now();
     soundEngine.playUiSelect();
     setPaused(false);
     if (mode === 'arcade') {
@@ -211,16 +214,17 @@ export default function App() {
   };
 
   const handleNextArcadeOpponent = () => {
+    fightStartRef.current = Date.now();
     soundEngine.playUiSelect();
     setPaused(false);
     setArcadeStageIdx((idx) => Math.min(arcadeBracket.length - 1, idx + 1));
   };
 
   const handleMatchFinish = useCallback(
-    (winnerSide: 1 | 2) => {
+    (winnerSide: 1 | 2, stats?: MatchStats) => {
       const winner = winnerSide === 1 ? p1Profile : activeP2Profile;
       if (mode === 'arcade' && isArcadeBoss(activeP2Profile.id)) {
-        recordArcadeFight(p1Profile.id, activeP2Profile.id, winnerSide === 1, arcadeStageIdx >= arcadeBracket.length - 1, 0);
+        recordArcadeFight(p1Profile.id, activeP2Profile.id, winnerSide === 1, arcadeStageIdx >= arcadeBracket.length - 1, stats?.p1MaxCombo ?? 0, (Date.now() - fightStartRef.current) / 1000, stats?.p2DamageDealt ?? 0, stats?.p1DamageDealt ?? 0);
       }
       if (winner.isCustom) {
         const updated = { ...winner, wins: (winner.wins || 0) + 1 };
@@ -349,7 +353,10 @@ export default function App() {
           hasNextArcadeOpponent={hasNextArcadeOpponent}
           arcadeCompleted={arcadeCompleted}
           onNextArcadeOpponent={handleNextArcadeOpponent}
-          onRematch={() => arenaRef.current?.restartMatch()}
+          onRematch={() => {
+            fightStartRef.current = Date.now();
+            arenaRef.current?.restartMatch();
+          }}
           onBackToRoster={() => setScreen('ROSTER')}
           onSwitchMode={(nextMode) => {
             soundEngine.playUiSelect();

@@ -1,4 +1,5 @@
 import { ambience } from './ambience';
+import { emptyCounters, type RunCounters } from '../utils/stats';
 import { getSettings } from '../utils/settings';
 import * as THREE from 'three';
 import { BrawlScorecard, Difficulty, FighterProfile, HudSnapshot, MatchPhase, MatchStats, PlayerInputState, SpeechBubbleState, VillageBoonCard, VillageBoonId } from '../types/game';
@@ -177,6 +178,7 @@ export class StreetBrawlEngine {
   styleIdle = 0;
   styleRecent: string[] = [];
   bestStyle = 0;
+  runStats: RunCounters = emptyCounters();
   styleLastHp = 0;
   beatFlash = 0;
   challenge: challenges.ChallengeState | null = null;
@@ -707,6 +709,7 @@ export class StreetBrawlEngine {
     this.styleIdle = 0;
     this.styleRecent = [];
     this.bestStyle = 0;
+    this.runStats = emptyCounters();
     this.styleLastHp = -1;
     this.beatFlash = 0;
     this.challenge = null;
