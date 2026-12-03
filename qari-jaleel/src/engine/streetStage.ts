@@ -435,6 +435,97 @@ export function buildStreetStage(
   const staticGroups: THREE.Group[] = [];
   const duskFestivalMats: THREE.MeshStandardMaterial[] = [];
 
+  // ── Shopfront textures (plaster with peeling patches, arched door, shutters, striped awnings) ──
+  const shopMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const shopCanvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    draw(cv.getContext('2d')!);
+    const t = trackTex(new THREE.CanvasTexture(cv));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  const shopPlasterTex = plasterPalette.map((col, ci) =>
+    shopCanvas(256, 256, (c) => {
+      c.fillStyle = col;
+      c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 900; i++) {
+        c.fillStyle = i % 2 ? 'rgba(90,50,30,0.1)' : 'rgba(255,230,200,0.1)';
+        c.fillRect((i * 67 + ci * 13) % 256, (i * 41) % 256, 3 + (i % 5), 2 + (i % 3));
+      }
+      // peeling plaster showing brick, mostly low on the wall
+      for (let k = 0; k < 4; k++) {
+        const px = (k * 71 + ci * 37) % 200 + 20;
+        const py = 150 + ((k * 53 + ci * 19) % 90);
+        c.fillStyle = '#8F4A33';
+        c.beginPath();
+        c.ellipse(px, py, 22 + (k % 2) * 8, 12 + (k % 3) * 4, 0.3 * k, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(60,25,14,0.5)';
+        c.lineWidth = 1;
+        for (let r = -12; r <= 12; r += 8) {
+          c.beginPath();
+          c.moveTo(px - 24, py + r);
+          c.lineTo(px + 24, py + r);
+          c.stroke();
+        }
+      }
+      const g = c.createLinearGradient(0, 160, 0, 256);
+      g.addColorStop(0, 'rgba(60,35,20,0)');
+      g.addColorStop(1, 'rgba(60,35,20,0.4)');
+      c.fillStyle = g;
+      c.fillRect(0, 160, 256, 96);
+      c.fillStyle = 'rgba(255,245,225,0.35)';
+      c.fillRect(0, 18, 256, 5);
+    })
+  );
+  const shopDoorTex = shopCanvas(256, 384, (c) => {
+    c.fillStyle = '#E3C9A0';
+    c.fillRect(0, 0, 256, 384);
+    c.fillStyle = '#1B100A';
+    c.beginPath();
+    c.moveTo(14, 384);
+    c.lineTo(14, 130);
+    c.quadraticCurveTo(14, 14, 128, 14);
+    c.quadraticCurveTo(242, 14, 242, 130);
+    c.lineTo(242, 384);
+    c.closePath();
+    c.fill();
+    const g = c.createRadialGradient(128, 300, 10, 128, 300, 200);
+    g.addColorStop(0, 'rgba(255,170,70,0.75)');
+    g.addColorStop(1, 'rgba(255,120,30,0)');
+    c.fillStyle = g;
+    c.fillRect(14, 60, 228, 324);
+    // shelves with jars
+    c.fillStyle = '#5A3A22';
+    for (let y = 120; y < 330; y += 70) c.fillRect(30, y, 196, 6);
+    for (let y = 120; y < 330; y += 70) {
+      for (let x = 38; x < 210; x += 34) {
+        c.fillStyle = ['#B4552E', '#E3C9A0', '#9B7B3C', '#7A9B5A'][(x + y) % 4];
+        c.fillRect(x, y - 24 - ((x * y) % 7), 22, 24 + ((x * y) % 7));
+      }
+    }
+  });
+  const shopShutterTex = shopCanvas(128, 160, (c) => {
+    c.fillStyle = '#2B3E5C';
+    c.fillRect(0, 0, 128, 160);
+    c.fillStyle = '#1B2A40';
+    for (let y = 8; y < 160; y += 10) c.fillRect(6, y, 50, 4);
+    for (let y = 8; y < 160; y += 10) c.fillRect(72, y, 50, 4);
+    c.fillStyle = '#E8D8B0';
+    c.fillRect(60, 0, 8, 160);
+  });
+  const shopAwningTex = [['#B91C1C', '#F3E7CC'], ['#D97706', '#F3E7CC'], ['#1D6B4A', '#F3E7CC'], ['#6D28D9', '#F3E7CC']].map(([a, b]) =>
+    shopCanvas(128, 64, (c) => {
+      for (let i = 0; i < 8; i++) {
+        c.fillStyle = i % 2 ? b : a;
+        c.fillRect(i * 16, 0, 16, 64);
+      }
+    })
+  );
+
   for (let idx = 0; idx < 11; idx++) {
     const bx = -10 + idx * 6.4;
     // Zone 2 (x = 12..29) opens up into the spacious Banyan Courtyard Akhara clearing!
@@ -512,67 +603,142 @@ export function buildStreetStage(
       group.add(tree);
       staticGroups.push(tree);
     } else {
-      // Indian Village Mud-Brick Shopfront / Chai & Spice Stall with Balcony
+      // Indian village shopfront: textured plaster, arched doorway, shuttered window, striped awning,
+      // parapet, and goods that match the shop (chai, gym, sweets, dhol, spices, kushti)
       const h = 4.6 + (idx % 3) * 0.7;
       const w = 5.4;
       const building = new THREE.Group();
       building.position.set(bx, 0, -7.65);
+      const label = shopLabels[idx % shopLabels.length][0];
+
+      // shared material cache keyed by colour so merged shops stay cheap
+      const mc = (c: string, r = 0.85, m = 0.02) => {
+        const k = `${c}|${r}|${m}`;
+        let mat = shopMatCache.get(k);
+        if (!mat) {
+          mat = trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }));
+          shopMatCache.set(k, mat);
+        }
+        return mat;
+      };
+      const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+        const m = new THREE.Mesh(trackGeo(geo), mat);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, rz);
+        m.castShadow = true;
+        building.add(m);
+        return m;
+      };
+      const box = (bw: number, bh: number, bd: number, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => add(new THREE.BoxGeometry(bw, bh, bd), mat, x, y, z, 0, ry, 0);
 
       const wall = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(w, h, 3.6)),
-        plasterMats[idx % plasterMats.length]
+        trackMat(new THREE.MeshStandardMaterial({ map: shopPlasterTex[idx % shopPlasterTex.length], roughness: 0.92, metalness: 0.02 }))
       );
       wall.position.y = h / 2;
       wall.castShadow = true;
       wall.receiveShadow = true;
       building.add(wall);
+      // stone plinth and a parapet with little merlons along the roof edge
+      box(w + 0.08, 0.5, 3.68, mc('#6B4A36', 0.95), 0, 0.25, 0);
+      box(w + 0.2, 0.18, 3.7, mc('#E6D3B3', 0.9), 0, h + 0.09, 0);
+      for (let k = 0; k < 7; k++) box(0.5, 0.34, 0.2, mc('#E6D3B3', 0.9), -w / 2 + 0.45 + k * ((w - 0.9) / 6), h + 0.35, 1.7);
 
-      // Sloped awning / chajja
-      const awning = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(w + 0.35, 0.16, 1.85)),
-        idx % 2 === 0 ? awningRedMat : awningGoldMat
-      );
-      awning.position.set(0, 2.75, 2.35);
-      awning.rotation.x = 0.24;
-      awning.castShadow = true;
-      building.add(awning);
+      // arched doorway with warm interior and a wooden frame
+      const doorMat = trackMat(new THREE.MeshStandardMaterial({ map: shopDoorTex, roughness: 0.9 }));
+      add(new THREE.PlaneGeometry(1.6, 2.4), doorMat, -1.05, 1.25, 1.83);
+      box(0.14, 2.5, 0.2, woodMat, -1.9, 1.25, 1.86);
+      box(0.14, 2.5, 0.2, woodMat, -0.2, 1.25, 1.86);
+      box(1.95, 0.18, 0.22, woodMat, -1.05, 2.55, 1.86);
+      // hanging brass lantern above the door
+      add(new THREE.SphereGeometry(0.1, 8, 6), trackMat(new THREE.MeshStandardMaterial({ color: '#FFE9A8', emissive: '#FFB347', emissiveIntensity: 1.6 })), -1.05, 2.7, 2.0);
 
-      // Wooden balcony railing upstairs
-      const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w - 0.6, 0.14, 0.14)), woodMat);
-      rail.position.set(0, h + 0.55, 1.72);
-      building.add(rail);
-
-      // Doorway & dark shop interior recess
-      const doorway = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 2.3, 0.14)), woodMat);
-      doorway.position.set(-0.85, 1.18, 1.82);
-      building.add(doorway);
-
-      // Wooden counter bench + Zone 1 colorful spice baskets (turmeric, red chilli, saffron!)
-      const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.95, 0.72)), roofMat);
-      counter.position.set(1.1, 0.48, 2.25);
-      counter.castShadow = true;
-      building.add(counter);
-
-      if (idx <= 3) {
-        const spiceColors = ['#EAB308', '#DC2626', '#F97316'];
-        spiceColors.forEach((sc, si) => {
-          const mound = new THREE.Mesh(
-            trackGeo(new THREE.ConeGeometry(0.24, 0.28, 8)),
-            trackMat(new THREE.MeshStandardMaterial({ color: sc, roughness: 0.92 }))
-          );
-          mound.position.set(0.55 + si * 0.54, 1.08, 2.26);
-          building.add(mound);
-        });
+      // upper floor: two shuttered windows with little sills and flower pots (taller shops only)
+      if (h > 5.2) {
+        for (const wx of [-1.9, 1.9]) {
+          add(new THREE.PlaneGeometry(0.95, 1.2), trackMat(new THREE.MeshStandardMaterial({ map: shopShutterTex, roughness: 0.9 })), wx, h - 1.05, 1.82);
+          box(1.1, 0.1, 0.3, woodMat, wx, h - 1.7, 1.9);
+          add(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 8), mc('#B4552E', 0.9), wx - 0.25, h - 1.57, 1.95);
+          add(new THREE.SphereGeometry(0.13, 7, 6), mc('#3F7A2E', 0.9), wx - 0.25, h - 1.42, 1.95);
+          add(new THREE.CylinderGeometry(0.1, 0.07, 0.16, 8), mc('#B4552E', 0.9), wx + 0.25, h - 1.57, 1.95);
+          add(new THREE.SphereGeometry(0.13, 7, 6), mc('#F59E0B', 0.9), wx + 0.25, h - 1.42, 1.95);
+        }
       }
 
-      // Painted bazaar signboard
-      const [label, bg, fg] = shopLabels[idx % shopLabels.length];
-      const signTex = trackTex(createShopSignTexture(label, bg, fg));
+      // striped cloth awning on two wooden posts with a scalloped valance
+      const awnMat = trackMat(new THREE.MeshStandardMaterial({ map: shopAwningTex[idx % shopAwningTex.length], roughness: 0.85, side: THREE.DoubleSide }));
+      const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.35, 0.08, 1.9)), awnMat);
+      awning.position.set(0, 2.85, 2.4);
+      awning.rotation.x = 0.26;
+      awning.castShadow = true;
+      building.add(awning);
+      const valance = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.35, 0.26, 0.04)), awnMat);
+      valance.position.set(0, 2.52, 3.33);
+      valance.rotation.x = 0.26;
+      building.add(valance);
+      for (const px of [-w / 2 + 0.1, w / 2 - 0.1]) add(new THREE.CylinderGeometry(0.05, 0.06, 2.6, 8), woodMat, px, 1.3, 3.2);
+
+      // wooden counter with a lighter top
+      box(2.2, 0.92, 0.74, mc('#6B3A1C', 0.8), 1.15, 0.46, 2.3);
+      box(2.3, 0.07, 0.84, mc('#9A6B3C', 0.7), 1.15, 0.94, 2.3);
+
+      // goods by shop type
+      const top = 0.98;
+      if (label.includes('CHAI')) {
+        // steel kettle, kulhad stack, samosa tray
+        add(new THREE.LatheGeometry([[0, 0], [0.17, 0], [0.21, 0.05], [0.22, 0.2], [0.15, 0.32], [0.0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y)), 12), mc('#C9D1D9', 0.3, 0.85), 0.5, top, 2.3);
+        for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.1, 0.07, 0.12, 8), mc('#B4552E', 0.9), 1.15, top + 0.06 + k * 0.11, 2.2);
+        add(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 14), mc('#C9D1D9', 0.3, 0.8), 1.85, top + 0.02, 2.3);
+        for (let k = 0; k < 5; k++) add(new THREE.ConeGeometry(0.15, 0.13, 3), mc('#D9A441', 0.7), 1.65 + (k % 3) * 0.2, top + 0.1 + Math.floor(k / 3) * 0.12, 2.25 + (k % 2) * 0.1, 0, k, 0);
+      } else if (label.includes('GYM')) {
+        // maces (gada), stone weight discs and a tyre
+        for (let k = 0; k < 2; k++) {
+          add(new THREE.CylinderGeometry(0.04, 0.05, 1.1, 8), mc('#6B3A1C'), 0.55 + k * 0.5, 0.58, 2.7, 0.2, 0, 0.12 - k * 0.2);
+          add(new THREE.SphereGeometry(0.19, 10, 8), mc('#8A8F96', 0.4, 0.7), 0.5 + k * 0.5 - 0.1, 1.2, 2.72);
+        }
+        for (let k = 0; k < 3; k++) add(new THREE.CylinderGeometry(0.3 - k * 0.04, 0.3 - k * 0.04, 0.1, 14), mc('#4A4A4E', 0.7, 0.4), 2.0, 0.05 + k * 0.1, 2.7);
+        add(new THREE.TorusGeometry(0.4, 0.14, 8, 16), mc('#1C1C1F', 0.95), -2.1, 0.4, 2.7, Math.PI / 2 - 0.2, 0, 0);
+        box(1.8, 0.07, 1.0, mc('#9B1C1C', 0.95), 0.4, 0.04, 3.4);
+      } else if (label.includes('SWEET')) {
+        // glass sweet case with laddoo pyramid, jalebi coil and barfi
+        add(new THREE.BoxGeometry(1.8, 0.5, 0.6), trackMat(new THREE.MeshStandardMaterial({ color: '#CFE8F3', transparent: true, opacity: 0.35, roughness: 0.1 })), 1.15, top + 0.26, 2.3);
+        for (let k = 0; k < 6; k++) add(new THREE.SphereGeometry(0.075, 8, 6), mc('#F29A2E', 0.7), 0.6 + (k % 3) * 0.14, top + 0.08 + (k > 2 ? 0.12 : 0), 2.3 + (k > 2 ? 0 : 0.08));
+        add(new THREE.TorusGeometry(0.15, 0.04, 6, 14), mc('#E87D12', 0.6), 1.2, top + 0.06, 2.3, Math.PI / 2, 0, 0);
+        for (let k = 0; k < 4; k++) box(0.14, 0.05, 0.14, mc(k % 2 ? '#F5E6C8' : '#F4A7B9', 0.8), 1.65 + k * 0.17, top + 0.04, 2.3);
+        add(new THREE.CylinderGeometry(0.2, 0.2, 0.55, 10), mc('#B8860B', 0.35, 0.8), -0.1 + 2.2, 0.28, 2.8);
+      } else if (label.includes('DHOL')) {
+        // three barrel drums with rope lacing, cream skins
+        for (let k = 0; k < 3; k++) {
+          const drum = add(new THREE.LatheGeometry([[0, -0.4], [0.2, -0.4], [0.3, -0.2], [0.33, 0], [0.3, 0.2], [0.2, 0.4], [0, 0.4]].map(([r, y]) => new THREE.Vector2(r, y)), 14), mc(['#8A2D1C', '#B4552E', '#7C2D12'][k], 0.7), 0.1 + k * 0.85, 0.7, 2.7);
+          drum.rotation.z = Math.PI / 2 + (k - 1) * 0.1;
+          add(new THREE.CircleGeometry(0.2, 12), mc('#F3E3C0', 0.8), 0.1 + k * 0.85 - 0.41, 0.7, 2.7, 0, -Math.PI / 2, 0);
+          for (let r = 0; r < 4; r++) add(new THREE.TorusGeometry(0.3 - Math.abs(r - 1.5) * 0.04, 0.012, 5, 14), mc('#E8D8B0'), 0.1 + k * 0.85 - 0.28 + r * 0.19, 0.7, 2.7, 0, Math.PI / 2, 0);
+        }
+        add(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6), mc('#6B3A1C'), 2.2, 0.8, 2.6, 0, 0, 0.5);
+      } else if (label.includes('MIRCHI')) {
+        // open sacks of spices and hanging chilli strings
+        const spice = ['#DC2626', '#EAB308', '#F97316', '#7C2D12'];
+        for (let k = 0; k < 4; k++) {
+          add(new THREE.CylinderGeometry(0.26, 0.22, 0.32, 10), mc('#D8C49A', 0.95), 0.4 + k * 0.52, 0.16, 2.9);
+          add(new THREE.ConeGeometry(0.22, 0.26, 10), mc(spice[k], 0.95), 0.4 + k * 0.52, 0.45, 2.9);
+        }
+        for (let k = 0; k < 8; k++) add(new THREE.SphereGeometry(0.06, 6, 5), mc('#D41F1F', 0.6), -0.3 + k * 0.32, 2.35 - (k % 2) * 0.1, 2.15);
+        for (let k = 0; k < 3; k++) add(new THREE.CylinderGeometry(0.11, 0.09, 0.2, 8), mc(spice[k], 0.9), 0.7 + k * 0.4, top + 0.1, 2.3);
+      } else {
+        // kushti kendra / generic: wrestling mat, maces and a stack of sacks
+        box(1.8, 0.07, 1.0, mc('#B4442B', 0.95), 0.4, 0.04, 3.3);
+        for (let k = 0; k < 2; k++) add(new THREE.SphereGeometry(0.2, 10, 8), mc('#8A8F96', 0.4, 0.7), 1.5 + k * 0.5, top + 0.2, 2.3);
+        for (let k = 0; k < 3; k++) box(0.6, 0.3, 0.42, mc('#D8C49A', 0.95), 2.0, 0.15 + k * 0.3, 2.9, k * 0.2);
+      }
+
+      // painted bazaar signboard on a dark wooden frame
+      const signTex = trackTex(createShopSignTexture(label, shopLabels[idx % shopLabels.length][1], shopLabels[idx % shopLabels.length][2]));
+      box(4.05, 1.08, 0.08, woodMat, 0, 3.45, 1.8);
       const sign = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(3.8, 0.92)),
         trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65 }))
       );
-      sign.position.set(0, 3.45, 1.84);
+      sign.position.set(0, 3.45, 1.86);
       building.add(sign);
 
       group.add(building);
