@@ -437,6 +437,10 @@ export function buildStreetStage(
 
   // ── Shopfront textures (plaster with peeling patches, arched door, shutters, striped awnings) ──
   const shopMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  // all shopfronts live in one group so their meshes bake together (one draw call per material, not per shop)
+  const shopRow = new THREE.Group();
+  group.add(shopRow);
+  staticGroups.push(shopRow);
   const shopCanvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
     const cv = document.createElement('canvas');
     cv.width = w;
@@ -578,10 +582,12 @@ export function buildStreetStage(
       banyan.add(sacredWrap);
       group.add(banyan);
       staticGroups.push(banyan);
-    } else if (isTreeSlot) {
+    }
+    if (isTreeSlot) {
       // Secondary Village Banyan / Neem Tree
       const tree = new THREE.Group();
-      tree.position.set(bx, 0, -7.1);
+      tree.position.set(bx + 0.6, 0, -10.8);
+      tree.scale.setScalar(1.3); // trees now rise behind the shops
       const trunk = new THREE.Mesh(trunkGeo, woodMat);
       trunk.position.y = 2.4;
       trunk.castShadow = true;
@@ -602,7 +608,8 @@ export function buildStreetStage(
       }
       group.add(tree);
       staticGroups.push(tree);
-    } else {
+    }
+    if (!isBanyanCenter) {
       // Indian village shopfront: textured plaster, arched doorway, shuttered window, striped awning,
       // parapet, and goods that match the shop (chai, gym, sweets, dhol, spices, kushti)
       const h = 4.6 + (idx % 3) * 0.7;
@@ -724,6 +731,34 @@ export function buildStreetStage(
         }
         for (let k = 0; k < 8; k++) add(new THREE.SphereGeometry(0.06, 6, 5), mc('#D41F1F', 0.6), -0.3 + k * 0.32, 2.35 - (k % 2) * 0.1, 2.15);
         for (let k = 0; k < 3; k++) add(new THREE.CylinderGeometry(0.11, 0.09, 0.2, 8), mc(spice[k], 0.9), 0.7 + k * 0.4, top + 0.1, 2.3);
+      } else if (label.includes('PANCHAYAT')) {
+        // grain baskets and stacked sacks
+        const grain = ['#E3B04B', '#B5651D', '#EFE3C0', '#7A9B5A'];
+        for (let k = 0; k < 4; k++) {
+          add(new THREE.CylinderGeometry(0.3, 0.22, 0.3, 10), mc('#A07A3C', 0.95), 0.35 + k * 0.58, 0.15, 2.85);
+          add(new THREE.ConeGeometry(0.26, 0.2, 10), mc(grain[k], 0.95), 0.35 + k * 0.58, 0.38, 2.85);
+        }
+        for (let k = 0; k < 3; k++) box(0.62, 0.32, 0.44, mc('#D8C49A', 0.95), 2.3, 0.16 + k * 0.32, 2.3, k * 0.15);
+        add(new THREE.CylinderGeometry(0.17, 0.17, 0.3, 10), mc('#B8860B', 0.35, 0.8), 0.55, top + 0.15, 2.3);
+      } else if (label.includes('LATHI')) {
+        // bundle of bamboo lathis leaning on the wall, with a rope band
+        for (let k = 0; k < 8; k++) add(new THREE.CylinderGeometry(0.035, 0.04, 2.2, 6), mc(k % 2 ? '#B58A3C' : '#9A7230', 0.7), 1.6 + (k % 4) * 0.09, 1.1, 2.0 + Math.floor(k / 4) * 0.09, 0.08, 0, 0.06 - k * 0.02);
+        add(new THREE.TorusGeometry(0.2, 0.02, 5, 12), mc('#5A3A22'), 1.74, 1.1, 2.08, Math.PI / 2, 0, 0);
+        for (let k = 0; k < 4; k++) box(0.5, 0.06, 0.5, mc('#6B3A1C'), 0.5, 0.12 + k * 0.09, 2.5, k * 0.2);
+        add(new THREE.CylinderGeometry(0.2, 0.2, 0.55, 10), mc('#8A2D1C', 0.7), 0.4, top + 0.28, 2.3);
+      } else if (label.includes('TAILOR')) {
+        // fabric bolts and a dress form
+        const cloth = ['#C2185B', '#1565C0', '#F9A825', '#2E7D32', '#6A1B9A'];
+        for (let k = 0; k < 5; k++) add(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 10), mc(cloth[k], 0.85), 0.55 + (k % 3) * 0.28, top + 0.12 + Math.floor(k / 3) * 0.24, 2.3, 0, 0, Math.PI / 2);
+        add(new THREE.LatheGeometry([[0, 0], [0.12, 0], [0.16, 0.25], [0.22, 0.5], [0.19, 0.75], [0.08, 0.85], [0, 0.88]].map(([r, y]) => new THREE.Vector2(r, y)), 12), mc('#E8D5B5', 0.9), 2.1, 0.6, 2.45);
+        add(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 6), mc('#6B3A1C'), 2.1, 0.3, 2.45);
+        add(new THREE.SphereGeometry(0.2, 8, 6), mc('#C2185B', 0.9), 2.1, 1.0, 2.45);
+      } else if (label.includes('AUTO')) {
+        // stacked tyres, oil drum and jerry cans
+        for (let k = 0; k < 4; k++) add(new THREE.TorusGeometry(0.34, 0.13, 8, 16), mc('#1C1C1F', 0.95), 0.5, 0.15 + k * 0.26, 2.7, Math.PI / 2, 0, 0);
+        add(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 14), mc('#1D4ED8', 0.5, 0.4), 1.4, 0.45, 2.8);
+        for (let k = 0; k < 2; k++) box(0.34, 0.42, 0.18, mc('#D97706', 0.6), 2.0 + k * 0.4, 0.21, 2.5);
+        add(new THREE.TorusGeometry(0.3, 0.1, 8, 14), mc('#1C1C1F', 0.95), 2.1, 1.4, 1.9, 0, 0, 0);
       } else {
         // kushti kendra / generic: wrestling mat, maces and a stack of sacks
         box(1.8, 0.07, 1.0, mc('#B4442B', 0.95), 0.4, 0.04, 3.3);
@@ -741,8 +776,7 @@ export function buildStreetStage(
       sign.position.set(0, 3.45, 1.86);
       building.add(sign);
 
-      group.add(building);
-      staticGroups.push(building);
+      shopRow.add(building);
     }
 
     // Wooden street lamp pole + warm swinging lantern pushed to north sidewalk edge (-5.25)
