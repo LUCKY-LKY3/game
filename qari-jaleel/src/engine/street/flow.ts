@@ -4,6 +4,7 @@ import { BrawlRank, BrawlScorecard, VillageBoonId } from '../../types/game';
 import { saveEndlessRecord, saveStreetBrawlRecord } from '../../utils/storage';
 import { addCoins, getMods } from '../../utils/upgrades';
 import { recordRun } from '../../utils/achievements';
+import { recordStreetRun } from '../../utils/stats';
 import { createVillageThugRig, VILLAGE_COUSIN_ROSTER, VillageThugSpec } from '../villageThugs';
 import { soundEngine } from '../sound';
 import { StreetZoneConfig, HeroRuntime, EnemyRuntime } from './types';
@@ -391,6 +392,19 @@ export function computeScorecard(this: StreetBrawlEngine, victory: boolean): Bra
     ? this.endlessWave * 6 + Math.floor(this.score / 500)
     : this.totalDefeated * 2 + (victory ? 80 + ({ S: 60, A: 40, B: 20, C: 0 } as Record<string, number>)[rank] : 0);
   addCoins(coinsEarned);
+  if (!this.practiceMode) {
+    recordStreetRun({
+      endless: this.endlessMode,
+      victory,
+      cousins: this.totalDefeated,
+      bosses: this.bossesDefeated,
+      timeSec: clearTimeSec,
+      combo: highestCombo,
+      wave: this.endlessWave,
+      score: this.score,
+      fighterIds: this.heroes.map((h) => h.profile.id),
+    });
+  }
   const newTitles = recordRun({
     endless: this.endlessMode,
     wave: this.endlessWave,

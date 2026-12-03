@@ -18,7 +18,7 @@ import {
 import { GameMode, HudSnapshot, isStreetBrawlMode, VillageBoonId } from '../types/game';
 import { ArenaCanvasHandle } from './ArenaCanvas';
 import { VirtualThumbstick } from './VirtualThumbstick';
-import { BUTTON_SCALE, useSettings } from '../utils/settings';
+import { BUTTON_SCALE, updateSettings, useSettings } from '../utils/settings';
 import { beatPhase } from '../utils/beat';
 import { nickOf } from '../data/jokes';
 
@@ -51,6 +51,9 @@ interface CombatHudProps {
   onToggleTouchControls: () => void;
   onOpenPause: () => void;
   arenaRef: React.RefObject<ArenaCanvasHandle | null>;
+  /** Button layout editor (opened from the pause menu) */
+  layoutEdit?: boolean;
+  onLayoutDone?: () => void;
 }
 
 /** Dhol beat ring: the outer ring closes in on the dot; hit as it lands for the ON BEAT bonus. */
@@ -179,6 +182,8 @@ export function CombatHud({
   onToggleTouchControls,
   onOpenPause,
   arenaRef,
+  layoutEdit = false,
+  onLayoutDone,
 }: CombatHudProps) {
   const p1Pct = Math.max(0, Math.min(100, (hud.p1.hp / hud.p1.maxHp) * 100));
   const p1RecPct = Math.max(
@@ -194,6 +199,13 @@ export function CombatHud({
   const p2TrailPct = Math.max(p2Pct + p2RecPct, Math.min(100, (hud.p2.trailHp / hud.p2.maxHp) * 100));
 
   const settings = useSettings();
+  // Touch button layout: pixel offsets per button, edited live by dragging while the game is paused
+  const [liveOffsets, setLiveOffsets] = useState<Record<string, { x: number; y: number }> | null>(null);
+  const dragRef = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number } | null>(null);
+  const off = (id: string): React.CSSProperties => {
+    const o = (liveOffsets ?? settings.buttonOffsets ?? {})[id];
+    return o ? { transform: `translate(${o.x}px, ${o.y}px)` } : {};
+  };
   const guardPressTimeRef = useRef<number>(0);
   const swapHoldTimerRef = useRef<number | null>(null);
   const swapHoldFiredRef = useRef<boolean>(false);
@@ -1101,6 +1113,49 @@ export function CombatHud({
         )}
       </div>
 
+      {/* Button layout editor: drag any touch button, then Done */}
+      {layoutEdit && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-[55] touch-none bg-black/45"
+          onPointerDown={(e) => {
+            const hit = document
+              .elementsFromPoint(e.clientX, e.clientY)
+              .map((x) => (x as HTMLElement).closest?.('[data-btn]'))
+              .find(Boolean) as HTMLElement | undefined;
+            if (!hit) return;
+            const id = hit.dataset.btn as string;
+            const base = settings.buttonOffsets ?? {};
+            const cur = base[id] ?? { x: 0, y: 0 };
+            dragRef.current = { id, sx: e.clientX, sy: e.clientY, ox: cur.x, oy: cur.y };
+            setLiveOffsets({ ...base });
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const d = dragRef.current;
+            if (!d) return;
+            const sc = BUTTON_SCALE[settings.buttonSize] || 1;
+            const nx = Math.max(-200, Math.min(200, d.ox + (e.clientX - d.sx) / sc));
+            const ny = Math.max(-200, Math.min(200, d.oy + (e.clientY - d.sy) / sc));
+            setLiveOffsets((prev) => ({ ...(prev ?? settings.buttonOffsets ?? {}), [d.id]: { x: nx, y: ny } }));
+          }}
+          onPointerUp={() => {
+            if (dragRef.current && liveOffsets) updateSettings({ buttonOffsets: liveOffsets });
+            dragRef.current = null;
+            setLiveOffsets(null);
+          }}
+        >
+          <div className="pointer-events-auto absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded bg-[#141210]/95 px-3 py-1.5 ring-1 ring-[#FACC15]/60">
+            <span className="text-[11px] font-black tracking-wider text-[#FDE68A] uppercase">Drag a button to move it</span>
+            <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => updateSettings({ buttonOffsets: {} })} className="min-h-9 border border-[#F8F4EC]/30 px-3 text-xs font-black text-[#F8F4EC] uppercase">
+              Reset
+            </button>
+            <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onLayoutDone?.()} className="min-h-9 bg-[#F59E0B] px-4 text-xs font-black text-[#141210] uppercase">
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* CENTER ROUND / FIGHT / KO ANNOUNCER */}
       {hud.announcement && hud.phase !== 'MATCH_OVER' && (
         <div className="pointer-events-none fixed inset-x-0 top-[21%] z-30 flex justify-center">
@@ -1130,7 +1185,7 @@ export function CombatHud({
 
             {/* RIGHT THUMB ZONE: Ergonomic Thumb-Arc Combat Cluster */}
             <div
-              className="touch-cluster relative h-[222px] w-[244px] shrink-0 sm:h-[232px] sm:w-[254px]"
+              className={`touch-cluster relative h-[222px] w-[244px] shrink-0 sm:h-[232px] sm:w-[254px] ${layoutEdit ? 'layout-editing' : ''}`}
               style={{ transform: `scale(${BUTTON_SCALE[settings.buttonSize]})`, transformOrigin: settings.leftHanded ? 'bottom left' : 'bottom right' }}
               aria-label="Ergonomic thumb-arc combat buttons"
             >
@@ -1146,6 +1201,8 @@ export function CombatHud({
                   <button
                     type="button"
                     {...bindSwapOrAssist}
+                data-btn="swap"
+                style={off('swap')}
                     aria-label={`Tap to swap to ${partner.name}, hold 0.3s for drive-by assist`}
                     className={`touch-control absolute top-[2px] left-[22px] flex h-[52px] w-[52px] flex-col items-center justify-center rounded-full border-2 transition-transform active:scale-[0.92] ${
                       canSwap
@@ -1199,6 +1256,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindTap('panic_special', 45)}
+                data-btn="burst"
+                style={off('burst')}
                 aria-label="Defense Panic Special Burst (uses recoverable green health)"
                 className="touch-control absolute top-[72px] left-[-16px] flex h-[46px] w-[46px] flex-col items-center justify-center rounded-full border-2 border-[#4ADE80]/90 bg-[#0B2317]/95 text-[#4ADE80] shadow-[0_0_14px_rgba(74,222,128,0.38)] active:scale-[0.92] active:bg-[#4ADE80] active:text-[#141210] transition-transform"
               >
@@ -1219,6 +1278,8 @@ export function CombatHud({
                   <button
                     type="button"
                     {...bindTap('rage', ready ? 60 : 25)}
+                data-btn="power"
+                style={off('power')}
                     aria-label={ready ? 'Activate Special Powerup' : `Powerup charging ${pct}%`}
                     className={`touch-control absolute top-0 right-[68px] flex h-[60px] w-[60px] flex-col items-center justify-center rounded-full border-2 transition-transform active:scale-[0.92] ${
                       ready
@@ -1274,6 +1335,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindTap('jump', 25)}
+                data-btn="jump"
+                style={off('jump')}
                 aria-label="Jump"
                 className="touch-control absolute top-[26px] right-[2px] flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 border-[#38BDF8]/90 bg-[#181614]/94 text-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.32)] active:scale-[0.92] active:bg-[#38BDF8] active:text-[#141210] transition-transform"
               >
@@ -1287,6 +1350,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindTap('rp', 35)}
+                data-btn="heavy"
+                style={off('heavy')}
                 aria-label="Heavy Hook, Finisher or Throw"
                 className={`touch-control absolute top-[78px] left-[38px] flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 active:scale-[0.92] transition-transform ${
                   brawl?.dizzyPrompt
@@ -1308,6 +1373,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindTap('throw', 35)}
+                data-btn="grab"
+                style={off('grab')}
                 aria-label="Grab or Throw"
                 className={`touch-control absolute top-[96px] left-[112px] flex h-[46px] w-[46px] flex-col items-center justify-center rounded-full border-2 active:scale-[0.92] transition-transform ${
                   brawl?.isClinching
@@ -1325,6 +1392,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindTap('kick', 32)}
+                data-btn="kick"
+                style={off('kick')}
                 aria-label="Martial Arts Kick Combo"
                 className="touch-control absolute top-[94px] right-[2px] flex h-[58px] w-[58px] flex-col items-center justify-center rounded-full border-2 border-[#FB923C] bg-gradient-to-b from-[#33180E] to-[#181210] text-[#FB923C] shadow-[0_0_16px_rgba(249,115,22,0.42)] active:scale-[0.92] active:bg-[#FB923C] active:text-[#141210] transition-transform"
               >
@@ -1338,6 +1407,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindGuardOrDodge}
+                data-btn="guard"
+                style={off('guard')}
                 aria-label="Tap to Dodge 3D or Hold to Guard and Parry"
                 className="touch-control absolute bottom-[4px] left-[6px] flex h-[66px] w-[66px] flex-col items-center justify-center rounded-full border-[3px] border-[#60A5FA]/90 bg-[#181614]/94 text-[#60A5FA] shadow-[0_0_14px_rgba(96,165,250,0.3)] active:scale-[0.92] active:bg-[#60A5FA] active:text-[#141210] transition-transform"
               >
@@ -1354,6 +1425,8 @@ export function CombatHud({
               <button
                 type="button"
                 {...bindTap('lp', 25)}
+                data-btn="attack"
+                style={off('attack')}
                 aria-label="Primary Attack Jab Combo"
                 className={`touch-control absolute bottom-[6px] right-[68px] flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border-2 active:scale-[0.92] transition-transform ${
                   brawl?.grabEscapePrompt

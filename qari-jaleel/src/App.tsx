@@ -1,5 +1,6 @@
 import { getArcadeBosses } from './utils/bossPortraits';
-import { getBossTraits } from './data/arcadeBosses';
+import { getBossTraits, isArcadeBoss } from './data/arcadeBosses';
+import { recordArcadeFight } from './utils/stats';
 import { RotateHint } from './components/RotateHint';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -97,6 +98,7 @@ export default function App() {
   // Match HUD & controls state
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [paused, setPaused] = useState(false);
+  const [layoutEdit, setLayoutEdit] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showTouchControls, setShowTouchControls] = useState(true);
 
@@ -217,6 +219,9 @@ export default function App() {
   const handleMatchFinish = useCallback(
     (winnerSide: 1 | 2) => {
       const winner = winnerSide === 1 ? p1Profile : activeP2Profile;
+      if (mode === 'arcade' && isArcadeBoss(activeP2Profile.id)) {
+        recordArcadeFight(p1Profile.id, activeP2Profile.id, winnerSide === 1, arcadeStageIdx >= arcadeBracket.length - 1, 0);
+      }
       if (winner.isCustom) {
         const updated = { ...winner, wins: (winner.wins || 0) + 1 };
         saveCustomFighter(updated)
@@ -225,7 +230,7 @@ export default function App() {
           .catch(() => {});
       }
     },
-    [p1Profile, activeP2Profile]
+    [p1Profile, activeP2Profile, mode, arcadeStageIdx, arcadeBracket.length]
   );
 
   const stageCfg = getStageById(activeStageId);
@@ -305,13 +310,19 @@ export default function App() {
           onToggleTouchControls={() => setShowTouchControls((v) => !v)}
           onOpenPause={() => setPaused(true)}
           arenaRef={arenaRef}
+          layoutEdit={layoutEdit}
+          onLayoutDone={() => setLayoutEdit(false)}
         />
       )}
 
       {/* Pause & Move List Modal */}
-      {screen === 'PLAYING' && paused && hud?.phase !== 'MATCH_OVER' && (
+      {screen === 'PLAYING' && paused && !layoutEdit && hud?.phase !== 'MATCH_OVER' && (
         <PauseModal
           mode={mode}
+          onEditLayout={() => {
+            setShowTouchControls(true);
+            setLayoutEdit(true);
+          }}
           onResume={() => setPaused(false)}
           onRestart={() => {
             setPaused(false);

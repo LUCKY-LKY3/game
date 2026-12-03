@@ -34,10 +34,14 @@ export interface GameSettings {
   graphics: 'auto' | 'low' | 'medium' | 'high';
   /** Village ambience: market murmur, birds, rain, thunder */
   ambientSound: boolean;
+  /** Cap the game at 30 fps to save battery */
+  batterySaver: boolean;
+  /** Touch button positions, as pixel offsets from the default spot */
+  buttonOffsets: Record<string, { x: number; y: number }>;
 }
 
 const KEY = 'mafia-bhaiyas-settings-v1';
-const DEFAULTS: GameSettings = { musicVolume: 0.55, musicMuted: false, buttonSize: 'M', autoAim: true, beatBonus: true, immyModest: false, leftHanded: false, difficulty: 'pehelwan', gameSpeed: 0.85, shake: 'normal', camera: 'normal', damageNumbers: false, vibration: true, warnShape: false, graphics: 'auto', ambientSound: true };
+const DEFAULTS: GameSettings = { musicVolume: 0.55, musicMuted: false, buttonSize: 'M', autoAim: true, beatBonus: true, immyModest: false, leftHanded: false, difficulty: 'pehelwan', gameSpeed: 0.85, shake: 'normal', camera: 'normal', damageNumbers: false, vibration: true, warnShape: false, graphics: 'auto', ambientSound: true, batterySaver: false, buttonOffsets: {} };
 
 let current: GameSettings = load();
 const listeners = new Set<() => void>();

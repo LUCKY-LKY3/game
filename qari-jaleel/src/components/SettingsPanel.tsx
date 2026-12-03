@@ -125,6 +125,9 @@ export function SettingsPanel() {
             <Row label="Graphics (next match)">
               <Choice value={s.graphics ?? 'auto'} options={[['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]} onPick={(v) => updateSettings({ graphics: v })} />
             </Row>
+            <Row label="Battery saver (30 fps)">
+              <Toggle on={s.batterySaver ?? false} onLabel="On" offLabel="Off" onClick={flip('batterySaver')} />
+            </Row>
             <Row label="Damage numbers">
               <Toggle on={s.damageNumbers} onLabel="On" offLabel="Off" onClick={flip('damageNumbers')} />
             </Row>

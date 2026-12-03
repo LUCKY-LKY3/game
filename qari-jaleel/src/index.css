@@ -174,3 +174,5 @@
   100% { opacity: 1; transform: translateX(0); }
 }
 .toast-in { animation: toast-in-kf 0.25s ease-out both; }
+
+.layout-editing [data-btn] { outline: 2px dashed #FACC15; outline-offset: 3px; }

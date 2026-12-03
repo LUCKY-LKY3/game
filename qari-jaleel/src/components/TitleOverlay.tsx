@@ -4,6 +4,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { HallOfFame } from './Leaderboard';
 import { Credits } from './Credits';
 import { TitlesPanel } from './TitlesPanel';
+import { StatsPanel } from './StatsPanel';
 import { ChachaRoad } from './ChachaRoad';
 import { useChai } from '../utils/upgrades';
 import { usePwaInstall, useUpdateAvailable } from '../utils/pwa';
@@ -26,7 +27,7 @@ export function TitleOverlay({
   const [showBoard, setShowBoard] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
   const [showRoad, setShowRoad] = useState(false);
-  const [hofTab, setHofTab] = useState<'scores' | 'titles'>('scores');
+  const [hofTab, setHofTab] = useState<'scores' | 'titles' | 'stats'>('scores');
   const chai = useChai();
   const pwa = usePwaInstall();
   const update = useUpdateAvailable();
@@ -278,7 +279,7 @@ export function TitleOverlay({
               </button>
             </div>
             <div className="mb-2 flex gap-2">
-              {(['scores', 'titles'] as const).map((t) => (
+              {(['scores', 'titles', 'stats'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -287,11 +288,11 @@ export function TitleOverlay({
                     hofTab === t ? 'bg-[#FACC15] text-[#141210]' : 'border border-[#FACC15]/40 text-[#FACC15]'
                   }`}
                 >
-                  {t === 'scores' ? 'Scores' : 'Titles'}
+                  {t === 'scores' ? 'Scores' : t === 'titles' ? 'Titles' : 'Stats'}
                 </button>
               ))}
             </div>
-            {hofTab === 'scores' ? <HallOfFame /> : <TitlesPanel />}
+            {hofTab === 'scores' ? <HallOfFame /> : hofTab === 'titles' ? <TitlesPanel /> : <StatsPanel />}
           </div>
         </div>
       )}

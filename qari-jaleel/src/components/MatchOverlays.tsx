@@ -19,6 +19,7 @@ interface PauseModalProps {
   onRestart: () => void;
   onBackToRoster: () => void;
   onBackToTitle: () => void;
+  onEditLayout?: () => void;
 }
 
 export function PauseModal({
@@ -27,6 +28,7 @@ export function PauseModal({
   onRestart,
   onBackToRoster,
   onBackToTitle,
+  onEditLayout,
 }: PauseModalProps) {
   const [tab, setTab] = useState<'menu' | 'moves' | 'settings'>('menu');
   const isBrawl = isStreetBrawlMode(mode);
@@ -103,6 +105,15 @@ export function PauseModal({
               <Users className="h-4 w-4" />
               {isBrawl ? 'Change Squad' : 'Change Fighters & Stage'}
             </button>
+            {onEditLayout && (
+              <button
+                type="button"
+                onClick={onEditLayout}
+                className="flex min-h-11 items-center justify-center gap-2 border border-[#38BDF8]/40 bg-[#0B1F2A] px-3 py-2.5 text-sm font-semibold text-[#BAE6FD] hover:border-[#38BDF8] active:scale-95 transition-all landscape:col-span-2"
+              >
+                Move touch buttons
+              </button>
+            )}
             <button
               type="button"
               onClick={onBackToTitle}

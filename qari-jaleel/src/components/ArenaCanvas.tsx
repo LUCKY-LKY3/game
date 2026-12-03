@@ -288,7 +288,8 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
     renderer.toneMappingExposure = 1.08;
     // Phones: cap resolution at 1.5x (big saving, hard to see the difference); adapt down further if the frame rate drops
     const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const prCap = gLevel === 'low' ? 1 : gLevel === 'medium' ? 1.25 : isTouchDevice ? 1.5 : 2;
+    const prCapBase = gLevel === 'low' ? 1 : gLevel === 'medium' ? 1.25 : isTouchDevice ? 1.5 : 2;
+    const prCap = getSettings().batterySaver ? Math.min(prCapBase, 1.15) : prCapBase;
     let pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, prCap);
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
@@ -418,8 +419,18 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
       frameId = window.setTimeout(poll, 5);
     };
 
+    let lastTickMs = 0;
     const tick = () => {
       if (disposed) return;
+      // Battery saver: only run every other frame (about 30 fps)
+      if (!isSoftwareGl && getSettings().batterySaver) {
+        const nowMs = performance.now();
+        if (nowMs - lastTickMs < 30) {
+          frameId = requestAnimationFrame(tick);
+          return;
+        }
+        lastTickMs = nowMs;
+      }
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
