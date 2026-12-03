@@ -91,7 +91,7 @@ function clean(raw: unknown): LBEntry | null {
   if (!Number.isFinite(score) || score <= 0) return null;
   return {
     nick: String(r.nick ?? '').slice(0, 12) || 'PLAYER',
-    fighter: String(r.fighter ?? '').slice(0, 16),
+    fighter: String(r.fighter ?? '').slice(0, 24),
     score: Math.min(99999999, Math.round(score)),
     wave: Math.max(0, Math.min(9999, Math.round(Number(r.wave) || 0))),
     ts: Number(r.ts) || 0,

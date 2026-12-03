@@ -410,6 +410,7 @@ export function MatchOverModal({
                   score={scorecard?.score ?? hud.brawl.score}
                   wave={scorecard?.endlessWave ?? hud.brawl.endlessWave}
                   fighterName={p1Profile.name}
+                  partnerName={p2Profile.name}
                 />
               </div>
             )}

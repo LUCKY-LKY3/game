@@ -46,7 +46,7 @@ export function LeaderboardTable({
           return (
             <div key={i} className={i >= 3 ? 'contents short:hidden' : 'contents'} style={{ color }}>
               <div className="font-black">{i === 0 ? <Crown className="h-3.5 w-3.5" /> : i + 1}</div>
-              <div className={`truncate font-bold uppercase ${mine ? 'animate-pulse' : ''}`}>
+              <div className={`min-w-0 font-bold uppercase leading-tight ${mine ? "animate-pulse" : ""}`}>
                 {e ? (
                   <>
                     {e.nick} <span className="font-medium normal-case opacity-70">· {e.fighter}</span>
@@ -124,7 +124,7 @@ export function HallOfFame() {
  * Shown on the Endless Mohalla results: arcade-style name entry when the run makes either top 10,
  * then the boards with your entry highlighted.
  */
-export function EndlessScoreEntry({ score, wave, fighterName }: { score: number; wave: number; fighterName: string }) {
+export function EndlessScoreEntry({ score, wave, fighterName, partnerName }: { score: number; wave: number; fighterName: string; partnerName?: string }) {
   const boards = useBoards();
   const [nick, setNick] = useState('');
   const [saved, setSaved] = useState<{ ts: number; global: boolean } | null>(null);
@@ -138,7 +138,7 @@ export function EndlessScoreEntry({ score, wave, fighterName }: { score: number;
     setBusy(true);
     const ts = Date.now();
     // On the website the public board can't always be read (offline/blocked), but a score can still be sent to the Form
-    const res = await submitScore({ nick: name, fighter: fighterLabel(fighterName), score, wave, ts, title: equippedTitle() ?? undefined }, earnedLocal, earnedGlobal || webBoardConfigured());
+    const res = await submitScore({ nick: name, fighter: partnerName ? `${fighterLabel(fighterName)} + ${fighterLabel(partnerName)}` : fighterLabel(fighterName), score, wave, ts, title: equippedTitle() ?? undefined }, earnedLocal, earnedGlobal || webBoardConfigured());
     setSaved({ ts, global: res.global });
     setBusy(false);
   };
