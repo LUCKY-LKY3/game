@@ -168,3 +168,9 @@
   100% { opacity: 1; transform: translateX(0) skewX(-12deg) scale(1); }
 }
 .zone-pop { animation: zone-pop-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes toast-in-kf {
+  0% { opacity: 0; transform: translateX(-18px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+.toast-in { animation: toast-in-kf 0.25s ease-out both; }

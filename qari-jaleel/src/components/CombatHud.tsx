@@ -419,16 +419,16 @@ export function CombatHud({
         </div>
       )}
 
-      {/* Street Brawl Tag-Switch / Pickup Toasts */}
+      {/* Street Brawl Tag-Switch / Pickup Toasts: small chips in the left corner so the middle of the screen stays clear */}
       {brawl && (brawl.switchBanner || brawl.pickupToast) && (
-        <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex flex-col items-center gap-1.5 sm:top-32">
+        <div className="pointer-events-none fixed top-[36%] left-2 z-20 flex w-[34vw] max-w-[15rem] flex-col items-start gap-1">
           {brawl.switchBanner && (
-            <div className="border-x-2 border-[#38BDF8] bg-[#141210]/92 px-5 py-1 text-xs font-black tracking-[0.18em] text-[#38BDF8] uppercase">
+            <div key={brawl.switchBanner} className="toast-in border-l-2 border-[#38BDF8] bg-[#141210]/80 px-2 py-0.5 text-[10px] leading-tight font-black tracking-wider text-[#7DD3FC] uppercase">
               {brawl.switchBanner}
             </div>
           )}
           {brawl.pickupToast && (
-            <div className="border-x-2 border-[#F59E0B] bg-[#141210]/92 px-5 py-1 text-xs font-black tracking-[0.16em] text-[#FCD34D] uppercase">
+            <div key={brawl.pickupToast} className="toast-in border-l-2 border-[#F59E0B] bg-[#141210]/80 px-2 py-0.5 text-[10px] leading-tight font-black tracking-wider text-[#FCD34D] uppercase">
               {brawl.pickupToast}
             </div>
           )}
