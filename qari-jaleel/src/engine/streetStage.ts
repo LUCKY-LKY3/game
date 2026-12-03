@@ -1245,6 +1245,44 @@ export function buildStreetStage(
       c.stroke();
     }
   }, 6, 4);
+  const stoneTex = canvasTex(256, 256, (c) => {
+    c.fillStyle = '#B9A184';
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1600; i++) {
+      c.fillStyle = ['rgba(90,70,50,0.18)', 'rgba(240,225,200,0.16)', 'rgba(60,50,40,0.12)'][i % 3];
+      c.fillRect((i * 61) % 256, (i * 43) % 256, 2 + (i % 4), 1 + (i % 3));
+    }
+    c.strokeStyle = 'rgba(70,52,36,0.5)';
+    c.lineWidth = 2;
+    for (let y = 0; y < 256; y += 64) {
+      c.beginPath();
+      c.moveTo(0, y);
+      c.lineTo(256, y);
+      c.stroke();
+    }
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(70, 20);
+    c.lineTo(84, 62);
+    c.lineTo(78, 96);
+    c.stroke();
+    c.fillStyle = 'rgba(76,110,52,0.22)';
+    for (let i = 0; i < 40; i++) c.fillRect((i * 37) % 256, 190 + (i % 6) * 10, 8, 4);
+  }, 1, 1);
+  const awningTex = canvasTex(128, 64, (c) => {
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = i % 2 ? '#F3E7CC' : '#B91C1C';
+      c.fillRect(i * 16, 0, 16, 64);
+    }
+  });
+  const pumpPaintTex = canvasTex(128, 128, (c) => {
+    c.fillStyle = '#1F5E8C';
+    c.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 260; i++) {
+      c.fillStyle = i % 3 ? 'rgba(150,70,30,0.35)' : 'rgba(210,225,235,0.18)';
+      c.fillRect((i * 29) % 128, (i * 47) % 128, 2 + (i % 4), 1 + (i % 3));
+    }
+  });
   const melonTex = canvasTex(128, 128, (c) => {
     c.fillStyle = '#2E8B3E';
     c.fillRect(0, 0, 128, 128);
@@ -1837,9 +1875,11 @@ export function buildStreetStage(
 
     // Wide brass kadhai cauldron
     const kadhai = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.62, 0.36, 0.34, 14)),
+      trackGeo(new THREE.LatheGeometry([[0, -0.17], [0.22, -0.16], [0.45, -0.07], [0.6, 0.1], [0.65, 0.17], [0.61, 0.19], [0.0, 0.0]].map(([r, y]) => new THREE.Vector2(r, y)), 18)),
       kadhaiBrassMat
     );
+    kadhai.material = kadhaiBrassMat;
+    (kadhai.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
     kadhai.position.y = 0.76;
     kadhai.castShadow = true;
     const liquidMesh = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.54, 14)), hotChaiMat);
@@ -1850,6 +1890,67 @@ export function buildStreetStage(
     steamMesh.position.y = 1.28;
 
     cGroup.add(stove, ember, kadhai, liquidMesh, steamMesh);
+    // brass ring handles on the kadhai and a chimney pipe at the back of the chulha
+    for (const sx of [-1, 1]) {
+      const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.09, 0.022, 6, 12)), kadhaiBrassMat);
+      ring.position.set(sx * 0.68, 0.86, 0);
+      ring.rotation.y = Math.PI / 2;
+      cGroup.add(ring);
+    }
+    const chimney = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 8)), trackMat(new THREE.MeshStandardMaterial({ color: '#3A3A3A', roughness: 0.6, metalness: 0.5 })));
+    chimney.position.set(0, 0.62, -0.5);
+    chimney.castShadow = true;
+    cGroup.add(chimney);
+
+    // Stall dressing (static): counter with steel kettle, biscuit jars and glasses; a stool; striped back awning; hanging bulb
+    {
+      const steel = trackMat(new THREE.MeshStandardMaterial({ color: '#C9D1D9', roughness: 0.3, metalness: 0.85 }));
+      const glassM = trackMat(new THREE.MeshStandardMaterial({ color: '#BFE3F2', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.55 }));
+      const biscuitM = trackMat(new THREE.MeshStandardMaterial({ color: '#D9A55A', roughness: 0.8 }));
+      const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 0.82, 0.72)), woodMat);
+      counter.position.set(cx + 1.75, 0.41, cz + 0.05);
+      counter.castShadow = true;
+      const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 0.06, 0.8)), trackMat(new THREE.MeshStandardMaterial({ color: '#5A3A22', roughness: 0.7 })));
+      top.position.set(cx + 1.75, 0.85, cz + 0.05);
+      edgeDress.add(counter, top);
+      const kettleProfile = [[0, 0], [0.16, 0], [0.2, 0.05], [0.21, 0.2], [0.15, 0.32], [0.09, 0.36], [0.0, 0.37]].map(([r, y]) => new THREE.Vector2(r, y));
+      const kettle = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(kettleProfile, 12)), steel);
+      kettle.position.set(cx + 1.3, 0.88, cz + 0.05);
+      const kSpout = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.02, 0.035, 0.24, 6)), steel);
+      kSpout.position.set(cx + 1.12, 1.07, cz + 0.05);
+      kSpout.rotation.z = 0.9;
+      const kHandle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.13, 0.015, 6, 12, Math.PI)), steel);
+      kHandle.position.set(cx + 1.3, 1.1, cz + 0.05);
+      kHandle.rotation.z = Math.PI / 2;
+      edgeDress.add(kettle, kSpout, kHandle);
+      for (let j = 0; j < 3; j++) {
+        const jar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 10)), glassM);
+        jar.position.set(cx + 1.7 + j * 0.28, 1.03, cz + 0.2);
+        const bis = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.095, 0.095, 0.18, 10)), biscuitM);
+        bis.position.set(cx + 1.7 + j * 0.28, 0.98, cz + 0.2);
+        edgeDress.add(jar, bis);
+      }
+      for (let j = 0; j < 4; j++) {
+        const gl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.045, 0.036, 0.1, 8)), glassM);
+        gl.position.set(cx + 1.75 + j * 0.12, 0.93, cz - 0.15);
+        edgeDress.add(gl);
+      }
+      const stool = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.17, 0.14, 0.34, 10)), trackMat(new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.5 })));
+      stool.position.set(cx - 1.15, 0.17, cz + 0.25);
+      edgeDress.add(stool);
+      for (const px of [cx - 1.85, cx + 2.55]) {
+        const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 8)), woodMat);
+        pole.position.set(px, 1.2, cz - 1.3);
+        edgeDress.add(pole);
+      }
+      const awn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 0.05, 1.5)), trackMat(new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.9 })));
+      awn.position.set(cx + 0.35, 2.3, cz - 1.5);
+      awn.rotation.x = 0.5;
+      edgeDress.add(awn);
+      const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.07, 8, 6)), trackMat(new THREE.MeshStandardMaterial({ color: '#FFE9A8', emissive: '#FFC857', emissiveIntensity: 2.2 })));
+      bulb.position.set(cx + 0.6, 2.05, cz - 1.25);
+      edgeDress.add(bulb);
+    }
 
     // Pre-allocated hot chai splash droplets
     const droplets: StreetChaiKadhai['droplets'] = [];
@@ -2215,21 +2316,44 @@ export function buildStreetStage(
   pumpPositions.forEach(([px, pz], idx) => {
     const pg = new THREE.Group();
     pg.position.set(px, 0, pz);
-    const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 10)), curbMat);
-    base.position.y = 0.11;
-    const body = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.17, 1.08, 10)), pumpIronMat);
-    body.position.y = 0.74;
+    const pumpMat = trackMat(new THREE.MeshStandardMaterial({ map: pumpPaintTex, roughness: 0.55, metalness: 0.5 }));
+    // concrete platform with a drain lip
+    const platform = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.16, 1.2)), trackMat(new THREE.MeshStandardMaterial({ color: '#9C9488', roughness: 0.92 })));
+    platform.position.y = 0.08;
+    platform.receiveShadow = true;
+    const puddle = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.5, 16)), trackMat(new THREE.MeshStandardMaterial({ color: '#3C5870', roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.7 })));
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.scale.set(1.2, 0.7, 1);
+    puddle.position.set(0, 0.165, 0.38);
+    // cast-iron column: flared foot, tapered stand, neck, round head
+    const colProfile = [[0.0, 0], [0.3, 0], [0.26, 0.1], [0.15, 0.22], [0.13, 0.7], [0.17, 0.82], [0.19, 1.0], [0.15, 1.14], [0.0, 1.16]].map(([r, y]) => new THREE.Vector2(r, y));
+    const body = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(colProfile, 14)), pumpMat);
+    body.position.y = 0.16;
     body.castShadow = true;
-    const spout = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.055, 0.06, 0.42, 8)), pumpIronMat);
-    spout.rotation.x = Math.PI * 0.42;
-    spout.position.set(0, 0.98, 0.24);
+    // curved spout
+    const spout = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.2, 0.05, 8, 12, Math.PI * 0.7)), pumpMat);
+    spout.position.set(0, 0.92, 0.18);
+    spout.rotation.set(0, Math.PI / 2, Math.PI * 0.15);
+    const spoutTip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.055, 0.06, 0.22, 8)), pumpMat);
+    spoutTip.position.set(0, 0.84, 0.44);
+    spoutTip.rotation.x = 0.35;
+    // lever handle with a counterweight ball
     const handlePivot = new THREE.Group();
-    handlePivot.position.set(0, 1.18, -0.1);
-    const handle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.72, 8)), pumpIronMat);
-    handle.rotation.x = -0.7;
-    handle.position.set(0, 0.18, -0.26);
-    handlePivot.add(handle);
-    pg.add(base, body, spout, handlePivot);
+    handlePivot.position.set(0, 1.28, -0.02);
+    const handle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8)), pumpMat);
+    handle.rotation.x = Math.PI / 2 - 0.55;
+    handle.position.set(0, 0.2, 0.3);
+    const weight = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.09, 10, 8)), pumpMat);
+    weight.position.set(0, 0.0, -0.1);
+    const grip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.2, 8)), trackMat(new THREE.MeshStandardMaterial({ color: '#2A1C12', roughness: 0.8 })));
+    grip.rotation.x = Math.PI / 2 - 0.55;
+    grip.position.set(0, 0.36, 0.66);
+    handlePivot.add(handle, weight, grip);
+    // steel bucket under the spout
+    const bucketProfile = [[0.0, 0], [0.12, 0], [0.17, 0.26], [0.19, 0.28]].map(([r, y]) => new THREE.Vector2(r, y));
+    const bucket = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(bucketProfile, 12)), trackMat(new THREE.MeshStandardMaterial({ color: '#B8C0C8', roughness: 0.35, metalness: 0.8 })));
+    bucket.position.set(0.18, 0.16, 0.62);
+    pg.add(platform, puddle, body, spout, spoutTip, handlePivot, bucket);
 
     const droplets: StreetWaterPump['droplets'] = [];
     for (let d = 0; d < 18; d++) {
@@ -2272,19 +2396,35 @@ export function buildStreetStage(
   pillarPositions.forEach(([sx, sz], idx) => {
     const sg = new THREE.Group();
     sg.position.set(sx, 0, sz);
-    const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.34, 0.86)), stoneMat);
-    plinth.position.y = 0.17;
+    const stoneT = trackMat(new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9, metalness: 0.03 }));
+    const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.22, 0.96)), stoneT);
+    plinth.position.y = 0.11;
     plinth.castShadow = true;
-    const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.37, 2.35, 8)), stoneMat);
-    shaft.position.y = 1.48;
+    const step2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.74, 0.16, 0.74)), stoneT);
+    step2.position.y = 0.3;
+    const baseRing = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.5, 0.18, 12)), stoneT);
+    baseRing.position.y = 0.46;
+    // shaft with a belly and carved bands (lathe), octagonal-ish
+    const shaftProfile = [[0.4, 0], [0.34, 0.15], [0.32, 0.6], [0.34, 1.2], [0.3, 1.7], [0.36, 1.95], [0.4, 2.0]].map(([r, y]) => new THREE.Vector2(r, y));
+    const shaft = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(shaftProfile, 12)), stoneT);
+    shaft.position.y = 0.55;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
-    const band = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 8)), stoneAccentMat);
-    band.position.y = 1.85;
-    const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 0.24, 0.84)), stoneMat);
-    cap.position.y = 2.74;
+    const band = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 12)), stoneAccentMat);
+    band.position.y = 1.45;
+    const band2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.4, 0.4, 0.07, 12)), stoneAccentMat);
+    band2.position.y = 2.4;
+    // lotus capital: petals ring then a square abacus
+    const lotus = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.62, 0.4, 0.3, 12)), stoneT);
+    lotus.position.y = 2.67;
+    const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.98, 0.22, 0.98)), stoneT);
+    cap.position.y = 2.93;
     cap.castShadow = true;
-    sg.add(plinth, shaft, band, cap);
+    // hung marigold garland and a red tilak mark
+    const garland = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.42, 0.06, 6, 16)), trackMat(new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.8 })));
+    garland.rotation.x = Math.PI / 2;
+    garland.position.y = 1.95;
+    sg.add(plinth, step2, baseRing, shaft, band, band2, lotus, cap, garland);
     sg.scale.set(0.6, 0.74, 0.6); // slimmer and shorter so they stay out of the way
     group.add(sg);
     stonePillars.push({ id: idx + 1, x: sx, z: sz, radius: 0.38, shakeTimer: 0, group: sg });

@@ -112,8 +112,9 @@ export function LineupLab() {
       // camera backs away slowly as they come closer
       const camX = leadX + dir * (5.6 + walkT * 0.05);
       if (still) {
-        camera.position.set(leadX, 6.1, 10.4);
-        camera.lookAt(leadX, 0.95, -0.4);
+        const zoom = Number(q.get('zoom') ?? 1);
+        camera.position.set(leadX, 1.5 + 4.6 / zoom, 2 + 8.4 / zoom);
+        camera.lookAt(leadX, 0.95, -0.4 - (zoom > 1 ? 1.6 : 0));
       } else {
         camera.position.set(camX, 1.4, zSign * 2.0);
         camera.lookAt(leadX - dir * 3, 1.15, -zSign * 1.0);
