@@ -33,7 +33,7 @@ export function planEndlessWave(waveNum: number): { keys: string[]; sub: string;
   const tier2 = ['pappu', 'lathi_lala', 'chappal_chacha', 'thali_tiwari', 'bowler_bablu', 'mama_ji'];
   let pool = waveNum < 3 ? tier1 : waveNum < 6 ? [...tier1, ...tier2.slice(0, 2)] : [...tier1, ...tier2, 'kalu_goon'];
   if (mod === 'mela') pool = tier1;
-  let total = Math.min(12, 3 + Math.floor(waveNum * 0.85));
+  let total = Math.min(waveNum >= 16 ? 16 : 12, 3 + Math.floor(waveNum * 0.85));
   if (mod === 'mela') total = Math.min(14, Math.round(total * 1.7));
   const keys: string[] = [];
   let sub = 'FRESH COUSIN WAVE INCOMING';
@@ -82,9 +82,10 @@ export function spawnEndlessBatch(this: StreetBrawlEngine) {
     wave2: [],
   };
   // Harder than before: tougher cousins sooner, bigger groups later, hits that hurt more
-  const batch = this.endlessQueue.splice(0, this.endlessWave >= 8 ? 4 : 3);
-  const scale = Math.min(3.0, 1 + (this.endlessWave - 1) * 0.11) * (this.endlessMod === 'mela' ? 0.72 : 1);
-  const dmgScale = Math.min(2.0, 1 + (this.endlessWave - 1) * 0.06);
+  // Keeps climbing after wave 20 (the old caps at x3 health / x2 damage made late waves flat)
+  const batch = this.endlessQueue.splice(0, this.endlessWave >= 16 ? 5 : this.endlessWave >= 8 ? 4 : 3);
+  const scale = Math.min(7.0, 1 + (this.endlessWave - 1) * 0.12) * (this.endlessMod === 'mela' ? 0.72 : 1);
+  const dmgScale = Math.min(3.6, 1 + (this.endlessWave - 1) * 0.065);
   if (batch.length) this.spawnWave(batch, endlessZone, scale, this.endlessMod === 'lathi', dmgScale);
 }
 
@@ -120,7 +121,7 @@ export function spawnWave(this: StreetBrawlEngine, keys: string[], zone: StreetZ
       (lateRun || this.dailyMod === 'giants') &&
       (spec.archetype === 'idiot' || spec.archetype === 'thug') &&
       !spec.trait &&
-      (this.dailyMod === 'giants' || Math.random() < [0.08, 0.16, 0.25][this.difficultyLevel])
+      (this.dailyMod === 'giants' || Math.random() < [0.08, 0.16, 0.25][this.difficultyLevel] + (this.endlessMode ? Math.min(0.5, Math.max(0, this.endlessWave - 6) * 0.03) : 0))
     ) {
       spec.elite = true;
       spec.name = `Elite ${spec.name}`;

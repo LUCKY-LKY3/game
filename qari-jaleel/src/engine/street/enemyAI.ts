@@ -454,7 +454,8 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     // Easy: 2 at once. Normal: 3 from Zone 2 / Endless wave 4. Hard: 3 always, 4 from Zone 3 / Endless wave 10.
     const late = this.endlessMode ? this.endlessWave >= 4 : this.currentZoneIdx >= 1;
     const later = this.endlessMode ? this.endlessWave >= 10 : this.currentZoneIdx >= 2;
-    const MAX_ATTACKERS = this.difficultyLevel === 0 ? 2 : this.difficultyLevel === 1 ? (late ? 3 : 2) : later ? 4 : 3;
+    const veryLate = this.endlessMode && this.endlessWave >= 16; // late Endless: one more attacker at once
+    const MAX_ATTACKERS = (this.difficultyLevel === 0 ? 2 : this.difficultyLevel === 1 ? (late ? 3 : 2) : later ? 4 : 3) + (veryLate && this.difficultyLevel > 0 ? 1 : 0);
 
     // Readers: tougher cousins raise their guard when they see a swing coming
     const heroSwing = HERO_MOVES[targetHero.action];
