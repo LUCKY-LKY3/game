@@ -84,8 +84,9 @@ export function spawnEndlessBatch(this: StreetBrawlEngine) {
   // Harder than before: tougher cousins sooner, bigger groups later, hits that hurt more
   // Keeps climbing after wave 20 (the old caps at x3 health / x2 damage made late waves flat)
   const batch = this.endlessQueue.splice(0, this.endlessWave >= 16 ? 5 : this.endlessWave >= 8 ? 4 : 3);
-  const scale = Math.min(7.0, 1 + (this.endlessWave - 1) * 0.12) * (this.endlessMod === 'mela' ? 0.72 : 1);
-  const dmgScale = Math.min(3.6, 1 + (this.endlessWave - 1) * 0.065);
+  // Each wave is a little tougher than the one before (compounding, no cap): +5.5% cousin health and +4% damage per wave
+  const scale = Math.pow(1.055, this.endlessWave - 1) * (this.endlessMod === 'mela' ? 0.72 : 1);
+  const dmgScale = Math.pow(1.04, this.endlessWave - 1);
   if (batch.length) this.spawnWave(batch, endlessZone, scale, this.endlessMod === 'lathi', dmgScale);
 }
 
