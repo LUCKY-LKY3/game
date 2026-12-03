@@ -278,7 +278,9 @@ export function updateZoneProgression(this: StreetBrawlEngine) {
       }
       this.endlessWave += 1;
       this.endlessDamaged = false;
-      const heal = bossCleared ? 35 : 12;
+      // Endless: wave-clear healing is small and fades as waves climb (it was +12 / +35 every wave)
+      const healTaper = Math.max(0.25, 1 - cleared * 0.04);
+      const heal = Math.round((bossCleared ? 22 : 6) * healTaper);
       this.heroes.forEach((h) => {
         if (h.hp > 0) h.hp = Math.min(h.maxHp, h.hp + heal);
       });

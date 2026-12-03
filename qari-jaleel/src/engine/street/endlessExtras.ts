@@ -39,7 +39,7 @@ export function maybeDropPickup(this: StreetBrawlEngine, e: EnemyRuntime) {
   const lowHp = hp < (this.heroes[0].maxHp + this.heroes[1].maxHp) * 0.45;
   let kind: PickupKind | null = null;
   if (e.spec.trait === 'thief') kind = 'snack';
-  else if (Math.random() < (lowHp ? 0.3 : 0.12) + getMods(this.endlessMode).dropBonus) kind = 'chai';
+  else if (Math.random() < (this.endlessMode ? (lowHp ? 0.16 : 0.07) : lowHp ? 0.3 : 0.12) + getMods(this.endlessMode).dropBonus) kind = 'chai';
   else if (Math.random() < 0.1 + getMods(this.endlessMode).dropBonus) kind = 'snack';
   if (!kind) return;
   this.spawnPickupAt(kind, e.x, e.z);
@@ -87,7 +87,8 @@ export function updateEndlessExtras(this: StreetBrawlEngine, dt: number) {
       this.pickupsTaken += 1;
       if (p.kind === 'chai') {
         this.heroes.forEach((o) => {
-          if (o.hp > 0) o.hp = Math.min(o.maxHp, o.hp + (o === hero ? 18 : 9));
+          const chaiTaper = Math.max(0.5, 1 - this.endlessWave * 0.02);
+          if (o.hp > 0) o.hp = Math.min(o.maxHp, o.hp + Math.round((o === hero ? 12 : 6) * chaiTaper));
         });
         this.spawnComicPopup(hero.x, 2.2, hero.z, 'CHAI! +HP', '#4ADE80');
         this.sayQuip('chai', 0.6);

@@ -638,7 +638,7 @@ export function checkHeroPickups(this: StreetBrawlEngine, hero: HeroRuntime) {
         const healTarget =
           hero.hp < hero.maxHp ? hero : this.getPartnerHero().hp > 0 ? this.getPartnerHero() : hero;
         const kadakMult = this.hasBoon('kadak_chai') ? 1.5 : 1.0;
-        const healAmt = Math.round(healTarget.maxHp * [0.35, 0.25, 0.18][this.difficultyLevel] * kadakMult);
+        const healAmt = Math.round(healTarget.maxHp * [0.35, 0.25, 0.18][this.difficultyLevel] * kadakMult * (this.endlessMode ? 0.6 : 1));
         healTarget.hp = Math.min(healTarget.maxHp, healTarget.hp + healAmt);
         healTarget.recoverableHp = 0;
         if (this.hasBoon('kadak_chai')) {
