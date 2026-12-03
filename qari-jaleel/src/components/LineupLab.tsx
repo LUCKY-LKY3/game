@@ -42,7 +42,7 @@ export function LineupLab() {
         box.getCenter(c);
         box.getSize(size);
         if (size.x > 8 || size.z > 8) continue; // road, backdrop, big layers
-        if (c.z > -3.2 && c.z < 3.0 && c.y < 2.5) child.visible = false;
+        if (q.get('still') === null && c.z > -3.2 && c.z < 3.0 && c.y < 2.5) child.visible = false;
       }
     }
 
@@ -68,7 +68,10 @@ export function LineupLab() {
       el.appendChild(b);
       return b;
     });
-    let stopped = false;
+    // ?still=1&x=N: stage survey from the game camera angle (two brothers standing as scale reference)
+    const still = q.get('still') !== null;
+    if (still) rigs.forEach(({ rig }, i) => (rig.root.visible = i === 2 || i === 3));
+    let stopped = still;
     let stopAt = 0;
     (window as unknown as { __lineup: unknown }).__lineup = {
       say: (slot: number, text: string) => {
@@ -108,8 +111,13 @@ export function LineupLab() {
       });
       // camera backs away slowly as they come closer
       const camX = leadX + dir * (5.6 + walkT * 0.05);
-      camera.position.set(camX, 1.4, zSign * 2.0);
-      camera.lookAt(leadX - dir * 3, 1.15, -zSign * 1.0);
+      if (still) {
+        camera.position.set(leadX, 6.1, 10.4);
+        camera.lookAt(leadX, 0.95, -0.4);
+      } else {
+        camera.position.set(camX, 1.4, zSign * 2.0);
+        camera.lookAt(leadX - dir * 3, 1.15, -zSign * 1.0);
+      }
       front.position.set(camX + dir * 2, 4, zSign * 4);
       front.target.position.set(leadX, 1, 0);
       stage.update(t, dt, leadX);

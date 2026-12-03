@@ -419,6 +419,11 @@ export function buildStreetStage(
     ['PAPPU SWEET HOUSE', '#991B1B', '#FEF3C7'],
     ['SHAHI LATHI STORE', '#3B0764', '#FDE68A'],
     ['BADE TAU MANDI', '#7F1D1D', '#FACC15'],
+    ['GOLU TAILOR & SONS', '#0F4C5C', '#F8F4EC'],
+    ['DHOL WALE BABA', '#5B21B6', '#FDE68A'],
+    ['MIRCHI MASALA MART', '#9A3412', '#FEF3C7'],
+    ['RAJA AUTO WORKS', '#1F2937', '#FACC15'],
+    ['KALU KUSHTI KENDRA', '#064E3B', '#FDE047'],
   ];
 
   const poleGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 8));
@@ -645,6 +650,194 @@ export function buildStreetStage(
     }
     group.add(strand);
     garlandGroups.push({ group: strand, phase: 2.1 + m * 0.85 });
+  }
+
+  // ── ZONE GROUND TREATMENTS: each zone gets its own painted floor so they read differently ──
+  const addDecal = (w: number, d: number, x: number, z: number, draw: (ctx: CanvasRenderingContext2D, cw: number, ch: number) => void, px = 1024) => {
+    const cw = px;
+    const ch = Math.round((px * d) / w);
+    const cv = document.createElement('canvas');
+    cv.width = cw;
+    cv.height = ch;
+    const ctx = cv.getContext('2d')!;
+    draw(ctx, cw, ch);
+    const tex = trackTex(new THREE.CanvasTexture(cv));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const m = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(w, d)),
+      trackMat(new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.96, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.012, z);
+    m.receiveShadow = true;
+    group.add(m);
+  };
+  // Zone 1 Chai Chowk: a big woven durrie rug the tea sellers spread out
+  addDecal(10.5, 4.4, 2.6, -0.9, (c, w, h) => {
+    c.fillStyle = '#E9D8B0';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#9B1C1C';
+    c.fillRect(14, 14, w - 28, h - 28);
+    c.fillStyle = '#E9D8B0';
+    c.fillRect(40, 40, w - 80, h - 80);
+    for (let i = 0; i < 9; i++) {
+      c.fillStyle = i % 2 ? '#1E3A5F' : '#D97706';
+      c.fillRect(60 + i * ((w - 120) / 9), 60, (w - 120) / 9 - 6, h - 120);
+    }
+    for (let i = 0; i < 5; i++) {
+      c.fillStyle = '#FDE68A';
+      c.beginPath();
+      const cx = w * (0.12 + i * 0.19);
+      c.moveTo(cx, h / 2 - 54);
+      c.lineTo(cx + 40, h / 2);
+      c.lineTo(cx, h / 2 + 54);
+      c.lineTo(cx - 40, h / 2);
+      c.closePath();
+      c.fill();
+    }
+    c.fillStyle = 'rgba(40,20,10,0.12)';
+    for (let i = 0; i < 700; i++) c.fillRect((i * 97) % w, (i * 53) % h, 3, 2);
+  });
+  // Zone 2 Banyan Courtyard: a round stone-paved akhara ring with chalk spokes
+  addDecal(13.4, 6.8, 19, -0.7, (c, w, h) => {
+    const rx = w / 2 - 6;
+    const ry = h / 2 - 6;
+    c.fillStyle = '#8A5A36';
+    c.beginPath();
+    c.ellipse(w / 2, h / 2, rx, ry, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#D2B07A';
+    c.beginPath();
+    c.ellipse(w / 2, h / 2, rx - 22, ry - 22, 0, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = 'rgba(110,70,40,0.55)';
+    c.lineWidth = 3;
+    for (let r = 0; r < 5; r++) {
+      c.beginPath();
+      c.ellipse(w / 2, h / 2, (rx - 22) * (0.2 + r * 0.19), (ry - 22) * (0.2 + r * 0.19), 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.strokeStyle = 'rgba(250,240,220,0.7)';
+    c.lineWidth = 5;
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      c.beginPath();
+      c.moveTo(w / 2 + Math.cos(ang) * rx * 0.2, h / 2 + Math.sin(ang) * ry * 0.2);
+      c.lineTo(w / 2 + Math.cos(ang) * (rx - 30), h / 2 + Math.sin(ang) * (ry - 30));
+      c.stroke();
+    }
+    c.fillStyle = '#B4442B';
+    c.beginPath();
+    c.ellipse(w / 2, h / 2, rx * 0.08, ry * 0.08, 0, 0, Math.PI * 2);
+    c.fill();
+  });
+  // Zone 3 Mela Festival Square: a huge rangoli flower in festival colours
+  addDecal(12.6, 6.6, 36.6, -0.7, (c, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    c.save();
+    c.translate(cx, cy);
+    c.scale(1, h / w);
+    const R = w / 2 - 10;
+    c.fillStyle = 'rgba(60,22,48,0.55)';
+    c.beginPath();
+    c.arc(0, 0, R * 1.02, 0, Math.PI * 2);
+    c.fill();
+    const rings: [number, number, string][] = [
+      [1.0, 24, '#7C2D6B'],
+      [0.9, 16, '#F59E0B'],
+      [0.74, 12, '#F8F4EC'],
+      [0.58, 12, '#E11D48'],
+      [0.42, 8, '#38BDF8'],
+      [0.26, 8, '#FACC15'],
+    ];
+    for (const [rad, n, col] of rings) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        c.save();
+        c.rotate(a);
+        c.fillStyle = col;
+        c.beginPath();
+        c.ellipse(R * rad * 0.8, 0, R * rad * 0.2, R * rad * 0.085, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
+    c.fillStyle = '#FFF7D6';
+    c.beginPath();
+    c.arc(0, 0, R * 0.1, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  });
+
+  // ── FOREGROUND EDGE DRESSING (just in front of the lane, never in the way) ──
+  const edgeDress = new THREE.Group();
+  group.add(edgeDress);
+  staticGroups.push(edgeDress);
+  {
+    const cupMat = trackMat(new THREE.MeshStandardMaterial({ color: '#B4552E', roughness: 0.9 }));
+    const sackMat = trackMat(new THREE.MeshStandardMaterial({ color: '#D8C49A', roughness: 0.95 }));
+    const stoneMat = trackMat(new THREE.MeshStandardMaterial({ color: '#8E8478', roughness: 0.96 }));
+    const leafMat = trackMat(new THREE.MeshStandardMaterial({ color: '#4C7A34', roughness: 0.9 }));
+    const diyaMat = trackMat(new THREE.MeshStandardMaterial({ color: '#C2612F', roughness: 0.85 }));
+    const flameMat = trackMat(new THREE.MeshStandardMaterial({ color: '#FFD27A', emissive: '#FF9A2E', emissiveIntensity: 2.2 }));
+    const marigoldMat = trackMat(new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.8 }));
+    const cupGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.1, 0.22, 10));
+    const sackGeo = trackGeo(new THREE.BoxGeometry(0.62, 0.34, 0.42));
+    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.22, 0));
+    const leafGeo2 = trackGeo(new THREE.SphereGeometry(0.34, 8, 6));
+    const diyaGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.06, 0.06, 10));
+    const flameGeo = trackGeo(new THREE.SphereGeometry(0.045, 6, 5));
+    const garlandGeo = trackGeo(new THREE.TorusGeometry(0.28, 0.07, 6, 14));
+    const put = (m: THREE.Mesh, x: number, y: number, z: number, ry = 0) => {
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      m.receiveShadow = true;
+      edgeDress.add(m);
+    };
+    // Zone 1: stacked kulhad tea cups and tea sacks
+    for (let i = 0; i < 9; i++) {
+      const x = -5.5 + i * 1.9 + (i % 3) * 0.3;
+      const z = 3.55 + (i % 2) * 0.3;
+      if (i % 3 === 1) {
+        put(new THREE.Mesh(sackGeo, sackMat), x, 0.17, z, i * 0.5);
+        put(new THREE.Mesh(sackGeo, sackMat), x + 0.1, 0.5, z, i * 0.5 + 0.3);
+      } else {
+        for (let k = 0; k < 3; k++) put(new THREE.Mesh(cupGeo, cupMat), x + k * 0.26, 0.11, z + (k % 2) * 0.12);
+        put(new THREE.Mesh(cupGeo, cupMat), x + 0.13, 0.33, z + 0.06);
+      }
+    }
+    // Zone 2: courtyard stones and fallen neem leaves
+    for (let i = 0; i < 10; i++) {
+      const x = 10.8 + i * 1.75 + (i % 2) * 0.4;
+      const z = 3.5 + (i % 3) * 0.25;
+      if (i % 2 === 0) {
+        const r = new THREE.Mesh(rockGeo, stoneMat);
+        r.scale.set(1 + (i % 3) * 0.3, 0.7, 1);
+        put(r, x, 0.12, z, i);
+      } else {
+        const l = new THREE.Mesh(leafGeo2, leafMat);
+        l.scale.set(1.3, 0.16, 1);
+        put(l, x, 0.05, z, i * 0.7);
+      }
+    }
+    // Zone 3: rows of glowing diyas and marigold garlands
+    for (let i = 0; i < 12; i++) {
+      const x = 27.5 + i * 1.6;
+      const z = 3.5 + (i % 2) * 0.28;
+      if (i % 4 === 3) {
+        const g = new THREE.Mesh(garlandGeo, marigoldMat);
+        g.rotation.x = Math.PI / 2;
+        g.scale.set(1.2, 1.2, 1);
+        put(g, x, 0.08, z);
+      } else {
+        for (let k = 0; k < 3; k++) {
+          put(new THREE.Mesh(diyaGeo, diyaMat), x + k * 0.22, 0.04, z);
+          put(new THREE.Mesh(flameGeo, flameMat), x + k * 0.22, 0.11, z);
+        }
+      }
+    }
   }
 
   // ── FAR PARALLAX LAYER (~0.35x): DISTANT VILLAGE ROOFTOPS & FLUTTERING SKY KITES ──
