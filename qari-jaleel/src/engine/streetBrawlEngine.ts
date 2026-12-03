@@ -1,3 +1,4 @@
+import { ambience } from './ambience';
 import { getSettings } from '../utils/settings';
 import * as THREE from 'three';
 import { BrawlScorecard, Difficulty, FighterProfile, HudSnapshot, MatchPhase, MatchStats, PlayerInputState, SpeechBubbleState, VillageBoonCard, VillageBoonId } from '../types/game';
@@ -871,6 +872,7 @@ export class StreetBrawlEngine {
     soundEngine.playRoundStart();
     soundEngine.setDholIntensity('normal');
     soundEngine.startDholLoop();
+    ambience.start();
   }
 
   syncHeroWeaponVisuals(h: HeroRuntime) {
@@ -966,7 +968,15 @@ export class StreetBrawlEngine {
     const activeForStage = this.getActiveHero();
     const lightingOverride = this.endlessMode ? Math.floor((this.endlessWave - 1) / 3) % 3 : undefined;
     // Update scrolling village street stage, 3-zone dusk lighting, parallax & roadside sheep
+    // Weather: a monsoon shower over the Banyan Courtyard, or every 4th Endless wave
+    const rainWanted = this.practiceMode ? 0 : this.endlessMode ? (this.endlessWave % 4 === 3 ? 0.85 : 0) : this.cameraX > 12.5 && this.cameraX < 28 ? 0.7 : 0;
+    this.stage.setRainTarget(rainWanted);
     this.stage.update(this.elapsed, dt, this.cameraX, activeForStage.comboCount, lightingOverride);
+    {
+      const wx = this.stage.getWeather();
+      ambience.update(dt, wx.zone, wx.rain);
+      if (this.stage.takeThunder()) ambience.thunder();
+    }
     this.updateParticles(dt);
 
     // Hitstop freeze for crunchy arcade impact feel
@@ -1003,6 +1013,7 @@ export class StreetBrawlEngine {
 
     if (this.phase === 'MATCH_OVER') {
       soundEngine.stopDholLoop();
+      ambience.stop();
       this.updateCamera(realDt);
       this.renderAllRigs(realDt);
       return;
@@ -1179,6 +1190,7 @@ export class StreetBrawlEngine {
 
   public dispose() {
     soundEngine.stopDholLoop();
+    ambience.stop();
     this.clearEnemies();
     this.powerupDirector.dispose();
     this.heroes.forEach((h) => {

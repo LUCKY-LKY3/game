@@ -27,6 +27,11 @@ class AkharaSoundEngine {
     return this.ctx;
   }
 
+  /** Audio context for other audio modules (null while muted or unavailable) */
+  public getAudioContext(): AudioContext | null {
+    return this.ensureContext();
+  }
+
   public setMuted(m: boolean) {
     this.muted = m;
     musicEngine.setMuted(m || this.musicPrefMuted);

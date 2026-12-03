@@ -61,6 +61,9 @@ export function SettingsPanel() {
             <Row label="Music">
               <Toggle on={!s.musicMuted} onLabel="On" offLabel="Muted" onClick={() => updateSettings({ musicMuted: !s.musicMuted })} />
             </Row>
+            <Row label="Village ambience">
+              <Toggle on={s.ambientSound ?? true} onLabel="On" offLabel="Off" onClick={flip('ambientSound')} />
+            </Row>
             <Row label="Vibration">
               <Toggle on={s.vibration} onLabel="On" offLabel="Off" onClick={flip('vibration')} />
             </Row>

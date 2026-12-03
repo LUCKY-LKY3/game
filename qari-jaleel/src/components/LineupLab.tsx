@@ -93,6 +93,7 @@ export function LineupLab() {
     const front = new THREE.DirectionalLight(0xffe2c0, 1.6);
     scene.add(front);
     scene.add(front.target);
+    if (q.get('rain') !== null) stage.setRainTarget(1);
     const startX = Number(q.get('start') ?? (dir === 1 ? -9 : 6));
     const speed = 1.25;
     const head = new THREE.Vector3();

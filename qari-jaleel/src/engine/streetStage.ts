@@ -197,6 +197,13 @@ export interface StreetStageHandle {
   /** Background crowd run (fan girls, jolly aunties/uncles, Immy chasing). startedSeq bumps each time a run begins; x = lead runner x */
   crowdRun: { startedSeq: number; active: boolean; x: number };
   update: (time: number, dt: number, cameraX: number, comboCount?: number, lightingZoneOverride?: number) => void;
+  /** Monsoon shower: 0 dry .. 1 heavy; fades in and out smoothly */
+  setRainTarget: (v: number) => void;
+  getWeather: () => { rain: number; zone: number };
+  /** True once when a lightning flash starts (play the thunder sound) */
+  takeThunder: () => boolean;
+  /** Background villagers near x hop and gasp at a big hit */
+  reactCrowd: (x: number) => void;
   dispose: () => void;
 }
 
@@ -1249,7 +1256,7 @@ export function buildStreetStage(
 
   // Villagers strolling along the far sidewalk behind the fight
   const walkerColors = ['#B45309', '#1D4ED8', '#BE185D', '#15803D', '#7C3AED', '#0F766E', '#C2410C'];
-  const walkers: { g: THREE.Group; ll: THREE.Mesh; rl: THREE.Mesh; off: number; dir: 1 | -1; speed: number; z: number }[] = [];
+  const walkers: { g: THREE.Group; ll: THREE.Mesh; rl: THREE.Mesh; off: number; dir: 1 | -1; speed: number; z: number; hop: number }[] = [];
   const wBodyGeo = trackGeo(new THREE.CapsuleGeometry(0.17, 0.5, 4, 8));
   const wHeadGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 8));
   const wLegGeo = trackGeo(new THREE.CapsuleGeometry(0.075, 0.5, 3, 6));
@@ -1271,7 +1278,7 @@ export function buildStreetStage(
     wg.add(body, head, ll, rl);
     wg.scale.setScalar(0.9 + (w % 3) * 0.06);
     group.add(wg);
-    walkers.push({ g: wg, ll, rl, off: w * 6.7, dir: w % 2 === 0 ? 1 : -1, speed: 0.55 + (w % 3) * 0.2, z: -4.95 - (w % 2) * 0.4 });
+    walkers.push({ g: wg, ll, rl, off: w * 6.7, dir: w % 2 === 0 ? 1 : -1, speed: 0.55 + (w % 3) * 0.2, z: -4.95 - (w % 2) * 0.4, hop: 0 });
   }
 
   // Occasional crowd run: excited fan girls and jolly round aunties/uncles dash across the background,
@@ -2936,6 +2943,41 @@ export function buildStreetStage(
     crowdCheerTimer = 0;
   };
 
+  // ── WEATHER: monsoon shower (rain streaks, wet road, dimmer light, thunder flashes) ──
+  const RAIN_N = 360;
+  const rainPos = new Float32Array(RAIN_N * 6);
+  const rainGeo = trackGeo(new THREE.BufferGeometry());
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rainMat = trackMat(new THREE.LineBasicMaterial({ color: '#EAF4FF', transparent: true, opacity: 0, depthWrite: false }));
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.frustumCulled = false;
+  rainLines.visible = false;
+  group.add(rainLines);
+  const rainDrops = Array.from({ length: RAIN_N }, (_, i) => ({ x: ((i * 37) % 200) / 10 - 10, y: ((i * 53) % 90) / 10, z: ((i * 29) % 110) / 10 - 6, v: 14 + (i % 7) }));
+  const roadMat = road.material as THREE.MeshStandardMaterial;
+  let rainAmount = 0;
+  let rainTarget = 0;
+  let thunderTimer = 8;
+  let flashT = 0;
+  let thunderFlag = false;
+  let lastZone = 0;
+  const setRainTarget = (v: number) => {
+    rainTarget = v;
+  };
+  const getWeather = () => ({ rain: rainAmount, zone: lastZone });
+  const takeThunder = () => {
+    const f = thunderFlag;
+    thunderFlag = false;
+    return f;
+  };
+  const reactCrowd = (x: number) => {
+    for (const w of walkers) {
+      if (w.hop > 0) continue;
+      const wx = w.g.position.x;
+      if (Math.abs(wx - x) < 7 && Math.random() < 0.7) w.hop = 0.5 + Math.random() * 0.3;
+    }
+  };
+
   const update = (
     time: number,
     dt: number,
@@ -2981,6 +3023,50 @@ export function buildStreetStage(
     }
     sun.color.copy(scratchSun);
     hemi.color.copy(scratchHemi);
+
+    // Weather: rain fades in/out, dims the light, wets the road, and flashes lightning now and then
+    lastZone = zoneProgress;
+    rainAmount += (rainTarget - rainAmount) * Math.min(1, dt * 0.5);
+    if (rainAmount < 0.01 && rainTarget === 0) rainAmount = 0;
+    const rn = rainAmount;
+    if (rn > 0.02) {
+      sun.intensity *= 1 - 0.32 * rn;
+      hemi.intensity *= 1 - 0.1 * rn;
+      thunderTimer -= dt;
+      if (rn > 0.5 && thunderTimer <= 0) {
+        thunderTimer = 9 + Math.random() * 10;
+        flashT = 0.4;
+        thunderFlag = true;
+      }
+    }
+    if (flashT > 0) {
+      flashT -= dt;
+      hemi.intensity += Math.max(0, flashT) * 6;
+    }
+    roadMat.roughness = THREE.MathUtils.lerp(0.94, 0.5, rn);
+    roadMat.color.setScalar(1 - 0.18 * rn);
+    rainLines.visible = rn > 0.02;
+    if (rainLines.visible) {
+      rainMat.opacity = 0.7 * rn;
+      const active = Math.floor(RAIN_N * Math.min(1, rn * 1.1));
+      for (let i = 0; i < active; i++) {
+        const d = rainDrops[i];
+        d.y -= d.v * dt;
+        if (d.y < 0) {
+          d.y = 8 + Math.random() * 2;
+          d.x = Math.random() * 20 - 10;
+        }
+        const o = i * 6;
+        rainPos[o] = cameraX + d.x;
+        rainPos[o + 1] = d.y;
+        rainPos[o + 2] = d.z;
+        rainPos[o + 3] = cameraX + d.x - 0.14;
+        rainPos[o + 4] = d.y + 0.9;
+        rainPos[o + 5] = d.z;
+      }
+      rainGeo.setDrawRange(0, active * 2);
+      (rainGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
 
     // Brighten Mela Festival string lights smoothly at dusk!
     const duskGlow = Math.max(0, zoneProgress - 0.85) * 1.45;
@@ -3028,6 +3114,14 @@ export function buildStreetStage(
       const raw = ((w.off + time * w.speed) % span) - span / 2;
       const wx = cameraX + raw * w.dir;
       const step = Math.sin(time * 5.2 * (w.speed + 0.4) + w.off);
+      if (w.hop > 0) {
+        w.hop = Math.max(0, w.hop - dt);
+        w.g.position.set(wx, Math.abs(Math.sin(w.hop * 11)) * 0.32, w.z);
+        w.g.rotation.y = 0;
+        w.ll.rotation.x = 0;
+        w.rl.rotation.x = 0;
+        continue;
+      }
       w.g.position.set(wx, Math.abs(step) * 0.03, w.z);
       w.g.rotation.y = w.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
       w.ll.rotation.x = step * 0.5;
@@ -3385,6 +3479,10 @@ export function buildStreetStage(
     resetProps,
     crowdRun,
     update,
+    setRainTarget,
+    getWeather,
+    takeThunder,
+    reactCrowd,
     dispose,
   };
 }

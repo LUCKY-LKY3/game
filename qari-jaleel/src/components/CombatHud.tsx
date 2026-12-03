@@ -1103,15 +1103,15 @@ export function CombatHud({
 
       {/* CENTER ROUND / FIGHT / KO ANNOUNCER */}
       {hud.announcement && hud.phase !== 'MATCH_OVER' && (
-        <div className="pointer-events-none fixed inset-x-0 top-[24%] z-30 flex justify-center">
+        <div className="pointer-events-none fixed inset-x-0 top-[21%] z-30 flex justify-center">
           <div key={hud.announcement + (hud.subAnnouncement ?? '')} className="zone-pop relative -skew-x-12">
-            <div className="absolute inset-0 translate-x-1.5 translate-y-1.5 bg-[#141210]/80" />
-            <div className="relative border-l-4 border-[#FDE047] bg-gradient-to-r from-[#DC2626] via-[#EA580C] to-[#F59E0B] px-6 py-1.5 text-center shadow-[0_0_24px_rgba(245,158,11,0.35)]">
-              <div className="skew-x-12 font-display text-3xl leading-none font-black tracking-wider text-[#FFFBEB] sm:text-4xl" style={{ textShadow: '2px 2px 0 #7C2D12' }}>
+            <div className="absolute inset-0 translate-x-1 translate-y-1 bg-[#141210]/70" />
+            <div className="relative border-l-[3px] border-[#FDE047] bg-gradient-to-r from-[#DC2626]/95 via-[#EA580C]/95 to-[#F59E0B]/95 px-3.5 py-0.5 text-center">
+              <div className="skew-x-12 font-display text-lg leading-none font-black tracking-wider text-[#FFFBEB] sm:text-2xl" style={{ textShadow: '1px 1px 0 #7C2D12' }}>
                 {hud.announcement}
               </div>
               {hud.subAnnouncement && (
-                <div className="mt-0.5 skew-x-12 text-[10px] font-black tracking-[0.18em] text-[#FEF3C7] uppercase">{hud.subAnnouncement}</div>
+                <div className="skew-x-12 text-[8px] font-black tracking-[0.16em] text-[#FEF3C7] uppercase">{hud.subAnnouncement}</div>
               )}
             </div>
           </div>

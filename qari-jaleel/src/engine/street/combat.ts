@@ -431,6 +431,7 @@ export function damageEnemy(this: StreetBrawlEngine,
       triggerHaptic([42, 24, 64]);
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
       this.camPunch = Math.max(this.camPunch, 0.7);
+      this.stage.reactCrowd(e.x);
       // Mates who see him go down hesitate for a moment
       for (const o of this.enemies) {
         if (o === e || !o.alive || o.removed || o.spec.archetype === 'boss') continue;
