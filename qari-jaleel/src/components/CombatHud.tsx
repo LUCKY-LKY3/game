@@ -435,19 +435,17 @@ export function CombatHud({
         </div>
       )}
 
-      {/* Boss Intro Cinematic Arcade Title Banner (1.25s zoom-in) */}
+      {/* Boss intro: a slim strip near the top so it never covers the fight */}
       {brawl?.bossIntroBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-1/3 z-35 flex justify-center px-4">
-          <div className="border-y-4 border-[#F59E0B] bg-[#141210]/96 px-8 py-4 text-center shadow-[0_14px_48px_rgba(0,0,0,0.9)] sm:px-14">
-            <div className="text-[11px] font-black tracking-[0.28em] text-[#EF4444] uppercase">
-              Village Boss Approaches
-            </div>
-            <div className="mt-1 font-display text-4xl font-black tracking-wider text-[#F59E0B] uppercase sm:text-6xl">
+        <div className="pointer-events-none fixed inset-x-0 top-[17%] z-35 flex justify-center px-4">
+          <div className="toast-in flex items-baseline gap-2 border-y-2 border-[#F59E0B] bg-[#141210]/88 px-4 py-0.5 text-center">
+            <span className="text-[9px] font-black tracking-[0.2em] text-[#EF4444] uppercase">Boss</span>
+            <span className="font-display text-base font-black tracking-wider text-[#F59E0B] uppercase sm:text-xl">
               {brawl.bossIntroBanner.name}
-            </div>
-            <div className="mt-1 text-xs font-bold tracking-[0.2em] text-[#F8F4EC] uppercase sm:text-sm">
+            </span>
+            <span className="hidden text-[9px] font-bold tracking-[0.14em] text-[#F8F4EC]/80 uppercase sm:inline">
               {brawl.bossIntroBanner.subtitle}
-            </div>
+            </span>
           </div>
         </div>
       )}
