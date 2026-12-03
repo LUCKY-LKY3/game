@@ -1161,6 +1161,99 @@ export function buildStreetStage(
   );
   group.add(new THREE.Points(fireflyGeo, fireflyMat));
 
+  // ── Realistic prop textures (painted matka, straw, rope weave, striped melon) ──
+  const canvasTex = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeatX = 1, repeatY = 1) => {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    draw(cv.getContext('2d')!);
+    const t = trackTex(new THREE.CanvasTexture(cv));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = 4;
+    return t;
+  };
+  const matkaTex = canvasTex(256, 256, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#9A4322');
+    g.addColorStop(0.5, '#BB5B30');
+    g.addColorStop(1, '#8A3C1F');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      c.fillStyle = i % 2 ? 'rgba(70,28,10,0.16)' : 'rgba(255,190,140,0.12)';
+      c.fillRect((i * 71) % 256, (i * 37) % 256, 2 + (i % 3), 1 + (i % 2));
+    }
+    // painted cream bands with a zigzag and dots (v runs bottom -> top, canvas is flipped)
+    c.fillStyle = '#F3DDB0';
+    c.fillRect(0, 118, 256, 10);
+    c.fillRect(0, 164, 256, 8);
+    c.fillStyle = '#6B2A12';
+    c.fillRect(0, 132, 256, 3);
+    c.fillRect(0, 158, 256, 3);
+    c.fillStyle = '#F3DDB0';
+    for (let i = 0; i < 16; i++) {
+      c.beginPath();
+      c.moveTo(i * 16, 160);
+      c.lineTo(i * 16 + 8, 137);
+      c.lineTo(i * 16 + 16, 160);
+      c.closePath();
+      c.fill();
+    }
+    c.fillStyle = '#F3DDB0';
+    for (let i = 0; i < 16; i++) {
+      c.beginPath();
+      c.arc(i * 16 + 8, 100, 3.5, 0, Math.PI * 2);
+      c.fill();
+    }
+  });
+  const strawTex = canvasTex(256, 256, (c) => {
+    c.fillStyle = '#D9A528';
+    c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) {
+      const x = (i * 53) % 256;
+      const y = (i * 97) % 256;
+      c.strokeStyle = ['#F2CC55', '#B98516', '#E8B83A', '#8F6510'][i % 4];
+      c.lineWidth = 1 + (i % 2);
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + 10 + (i % 14), y + 26 + (i % 20));
+      c.stroke();
+    }
+  }, 3, 2);
+  const ropeWeaveTex = canvasTex(128, 128, (c) => {
+    c.fillStyle = '#7A5A33';
+    c.fillRect(0, 0, 128, 128);
+    for (let i = -128; i < 256; i += 16) {
+      c.strokeStyle = '#D9BE8A';
+      c.lineWidth = 7;
+      c.beginPath();
+      c.moveTo(i, 0);
+      c.lineTo(i + 128, 128);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(i + 128, 0);
+      c.lineTo(i, 128);
+      c.stroke();
+      c.strokeStyle = 'rgba(80,55,25,0.55)';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(i, 0);
+      c.lineTo(i + 128, 128);
+      c.stroke();
+    }
+  }, 6, 4);
+  const melonTex = canvasTex(128, 128, (c) => {
+    c.fillStyle = '#2E8B3E';
+    c.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 128; i += 16) {
+      c.fillStyle = i % 32 ? '#1B5E2B' : '#4FB05A';
+      c.fillRect(i, 0, 9, 128);
+    }
+  });
+
   // ── SMASHABLE TERRACOTTA CLAY POTS + GLOWING PICKUP DROPS ───────────────────
   const potMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#B4532A', roughness: 0.78, metalness: 0.04 })
@@ -1196,7 +1289,7 @@ export function buildStreetStage(
   const potConfigs: { x: number; z: number; drop: BrawlWeaponKind }[] = [
     { x: 1.8, z: -2.4, drop: 'lathi' },
     { x: 5.5, z: 1.6, drop: 'stool' },
-    { x: 8.6, z: -1.9, drop: 'chai' },
+    { x: 9.4, z: 1.2, drop: 'chai' },
     { x: 13.5, z: -2.2, drop: 'chair' },
     { x: 17.8, z: 1.5, drop: 'coconut' },
     { x: 21.4, z: -2.5, drop: 'lathi' },
@@ -1205,7 +1298,7 @@ export function buildStreetStage(
     { x: 32.8, z: -2.1, drop: 'stool' },
     { x: 35.8, z: 1.5, drop: 'chai' },
     { x: 39.6, z: 1.7, drop: 'coconut' },
-    { x: 42.5, z: -2.4, drop: 'lathi' },
+    { x: 44.0, z: 1.6, drop: 'lathi' },
   ];
 
   const stoolRedMat = trackMat(
@@ -1218,9 +1311,15 @@ export function buildStreetStage(
     new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.4 })
   );
 
-  const potBodyGeo = trackGeo(new THREE.SphereGeometry(0.42, 14, 12));
-  const potRimGeo = trackGeo(new THREE.TorusGeometry(0.24, 0.06, 8, 14));
-  const potStripeGeo = trackGeo(new THREE.TorusGeometry(0.41, 0.028, 6, 16));
+  // Matka: round belly, narrow neck, flared rolled lip (lathe), painted with cream bands
+  const matkaProfile = [
+    [0.0, 0.0], [0.17, 0.0], [0.26, 0.04], [0.37, 0.15], [0.44, 0.34], [0.43, 0.52], [0.34, 0.68],
+    [0.23, 0.79], [0.21, 0.86], [0.27, 0.92], [0.3, 0.97], [0.26, 0.99], [0.2, 0.93],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const potBodyGeo = trackGeo(new THREE.LatheGeometry(matkaProfile, 20));
+  const matkaMat = trackMat(new THREE.MeshStandardMaterial({ map: matkaTex, roughness: 0.82, metalness: 0.02 }));
+  const potMouthGeo = trackGeo(new THREE.CircleGeometry(0.2, 14));
+  const potMouthMat = trackMat(new THREE.MeshStandardMaterial({ color: '#2A1209', roughness: 1 }));
   const shardGeo = trackGeo(new THREE.TetrahedronGeometry(0.14, 0));
 
   const pots: StreetClayPot[] = [];
@@ -1315,22 +1414,33 @@ export function buildStreetStage(
     const potGroup = new THREE.Group();
     potGroup.position.set(cfg.x, 0, cfg.z);
 
-    const potBody = new THREE.Mesh(potBodyGeo, potMat);
-    potBody.position.y = 0.42;
-    potBody.scale.set(1, 1.08, 1);
+    const potBody = new THREE.Mesh(potBodyGeo, matkaMat);
+    potBody.position.y = 0;
+    potBody.rotation.y = idx * 1.3;
     potBody.castShadow = true;
     potBody.receiveShadow = true;
     potGroup.add(potBody);
+    const mouth = new THREE.Mesh(potMouthGeo, potMouthMat);
+    mouth.rotation.x = -Math.PI / 2;
+    mouth.position.y = 0.93;
+    potBody.add(mouth);
 
-    const rimMesh = new THREE.Mesh(potRimGeo, potMat);
-    rimMesh.position.y = 0.84;
-    rimMesh.rotation.x = Math.PI / 2;
-    potBody.add(rimMesh);
-
-    const stripeMesh = new THREE.Mesh(potStripeGeo, potBandMat);
-    stripeMesh.position.y = 0.08;
-    stripeMesh.rotation.x = Math.PI / 2;
-    potBody.add(stripeMesh);
+    // A little pottery cluster around each pot: smaller decorative matkas (never in the way, toward the back or the edge)
+    {
+      const side = cfg.z < 0 ? -1 : 1;
+      const decor: [number, number, number][] = [
+        [0.78, 0.38 * side, 0.74],
+        [-0.7, 0.3 * side, 0.58],
+      ];
+      decor.forEach(([dx, dz, sc], di) => {
+        const d = new THREE.Mesh(potBodyGeo, matkaMat);
+        d.scale.setScalar(sc);
+        d.position.set(cfg.x + dx, 0, cfg.z + dz);
+        d.rotation.y = idx * 0.9 + di * 2;
+        d.castShadow = true;
+        edgeDress.add(d);
+      });
+    }
 
     // Pre-allocated ceramic shatter shards (zero GC on smash!)
     const shards: StreetClayPot['shards'] = [];
@@ -1600,9 +1710,10 @@ export function buildStreetStage(
   const ropeMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.9, metalness: 0.02 })
   );
+  const hayStrawMat = trackMat(new THREE.MeshStandardMaterial({ map: strawTex, roughness: 0.97 }));
   const strawGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.07, 0.09));
   const hayPositions: [number, number][] = [
-    [1.6, -2.62],
+    [8.4, -2.62],
     [18.4, -2.62],
     [34.8, -2.62],
   ];
@@ -1611,28 +1722,50 @@ export function buildStreetStage(
     hGroup.position.set(hx, 0, hz);
 
     const mound = new THREE.Group();
-    const baseCone = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.68, 1.05, 1.15, 12)), hayMat);
-    baseCone.position.y = 0.58;
-    baseCone.castShadow = true;
-    baseCone.receiveShadow = true;
-    const topDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.72, 12, 8)), hayMat);
-    topDome.scale.set(1.0, 0.72, 1.0);
-    topDome.position.y = 1.12;
-    topDome.castShadow = true;
-    const band = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.84, 0.045, 6, 16)), ropeMat);
+    const hayProfile = [
+      [0.0, 0.0], [0.98, 0.0], [1.06, 0.25], [1.04, 0.55], [0.92, 0.92], [0.7, 1.22], [0.42, 1.46], [0.16, 1.62], [0.04, 1.74],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const hayBody = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(hayProfile, 18)), hayStrawMat);
+    hayBody.castShadow = true;
+    hayBody.receiveShadow = true;
+    hayBody.rotation.y = idx * 1.1;
+    const band = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.06, 0.05, 6, 20)), ropeMat);
     band.rotation.x = Math.PI / 2;
-    band.position.y = 0.55;
-    mound.add(baseCone, topDome, band);
+    band.position.y = 0.4;
+    const band2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.84, 0.045, 6, 20)), ropeMat);
+    band2.rotation.x = Math.PI / 2;
+    band2.position.y = 1.02;
+    mound.add(hayBody, band, band2);
 
     // Decorative protruding straw tufts
     for (let t = 0; t < 8; t++) {
       const a = (t / 8) * Math.PI * 2;
       const tuft = new THREE.Mesh(strawGeo, t % 2 === 0 ? hayMat : hayDarkMat);
-      tuft.position.set(Math.cos(a) * 0.82, 0.35 + (t % 3) * 0.28, Math.sin(a) * 0.82);
+      tuft.position.set(Math.cos(a) * 1.0, 0.3 + (t % 3) * 0.3, Math.sin(a) * 1.0);
       tuft.rotation.set(0.3, -a, 0.45);
       mound.add(tuft);
     }
     hGroup.add(mound);
+    // Stacked rectangular bales tied with twine beside the haystack (decor)
+    {
+      const baleGeo = trackGeo(new THREE.BoxGeometry(0.78, 0.42, 0.46));
+      const twineGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.44, 0.48));
+      const bale = (bx: number, by: number, bz: number, ry: number) => {
+        const m = new THREE.Mesh(baleGeo, hayStrawMat);
+        m.position.set(hx + bx, by, hz + bz);
+        m.rotation.y = ry;
+        m.castShadow = true;
+        edgeDress.add(m);
+        for (const tx of [-0.22, 0.22]) {
+          const t = new THREE.Mesh(twineGeo, ropeMat);
+          t.position.set(tx, 0, 0);
+          m.add(t);
+        }
+      };
+      bale(1.55, 0.21, 0.35, 0.2);
+      bale(1.75, 0.21, -0.28, -0.1);
+      bale(1.62, 0.63, 0.05, 0.05);
+    }
 
     // Pre-allocated exploding cartoon straw wisps (zero GC!)
     const straws: StreetHaystack['straws'] = [];
@@ -1749,8 +1882,11 @@ export function buildStreetStage(
   // ── WOODEN CHARPOYS (WALL-BOUNCE JUGGLE PROPS ALONG BACK LANE EDGE) ────────
   const charpoys: StreetCharpoy[] = [];
   const juteMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#D6B887', roughness: 0.92, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ map: ropeWeaveTex, roughness: 0.95, metalness: 0.0 })
   );
+  const blanketMat = trackMat(new THREE.MeshStandardMaterial({ color: '#9B2C2C', roughness: 0.95 }));
+  const legProfile = [[0.06, 0], [0.06, 0.08], [0.04, 0.12], [0.075, 0.19], [0.05, 0.26], [0.065, 0.33], [0.06, 0.4], [0.07, 0.46]].map(([r, y]) => new THREE.Vector2(r, y));
+  const turnedLegGeo = trackGeo(new THREE.LatheGeometry(legProfile, 10));
   const charpoyPositions: [number, number][] = [
     [-5.0, -2.72],
     [6.2, -2.72],
@@ -1765,7 +1901,7 @@ export function buildStreetStage(
     frame.castShadow = true;
     const weave = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 0.08, 0.76)), juteMat);
     weave.position.y = 0.47;
-    const legGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.045, 0.46, 8));
+    const legGeo = turnedLegGeo;
     [
       [-0.78, -0.38],
       [0.78, -0.38],
@@ -1773,11 +1909,17 @@ export function buildStreetStage(
       [0.78, 0.38],
     ].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(legGeo, woodMat);
-      leg.position.set(lx, 0.23, lz);
+      leg.position.set(lx, 0, lz);
       leg.castShadow = true;
       cg.add(leg);
     });
     cg.add(frame, weave);
+    // rolled blanket at one end and a wooden headrail
+    const roll = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 10)), blanketMat);
+    roll.rotation.x = Math.PI / 2;
+    roll.position.set(idx % 2 ? 0.56 : -0.56, 0.6, 0);
+    roll.castShadow = true;
+    cg.add(roll);
     group.add(cg);
     charpoys.push({ id: idx + 1, x: px, z: pz, wobbleTimer: 0, group: cg });
   });
@@ -1929,7 +2071,7 @@ export function buildStreetStage(
   // ── BREAKABLE WOODEN FRUIT CARTS (SPILL ROLLING WATERMELONS & MANGOES!) ────
   const fruitCarts: StreetFruitCart[] = [];
   const melonMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.42, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({ map: melonTex, roughness: 0.42, metalness: 0.04 })
   );
   const mangoMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.38, metalness: 0.05 })
@@ -1939,7 +2081,7 @@ export function buildStreetStage(
 
   const cartPositions: [number, number][] = [
     [3.8, -3.45],
-    [34.2, 2.35],
+    [41.6, -3.45],
   ];
   cartPositions.forEach(([fx, fz], idx) => {
     const cg = new THREE.Group();
@@ -1953,13 +2095,36 @@ export function buildStreetStage(
     rimF.position.set(0, 0.84, 0.46);
     const rimB = rimF.clone();
     rimB.position.z = -0.46;
-    const wheelG = trackGeo(new THREE.TorusGeometry(0.32, 0.05, 7, 14));
+    const wheelG = trackGeo(new THREE.TorusGeometry(0.32, 0.05, 7, 16));
+    const spokeG = trackGeo(new THREE.BoxGeometry(0.62, 0.028, 0.028));
+    const hubG = trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 8));
     [-0.56, 0.56].forEach((wx) => {
-      const cw = new THREE.Mesh(wheelG, woodMat);
-      cw.position.set(wx, 0.34, 0.46);
-      cw.castShadow = true;
-      cartVisual.add(cw);
+      [0.5, -0.5].forEach((wz) => {
+        const cw = new THREE.Mesh(wheelG, woodMat);
+        cw.position.set(wx, 0.34, wz);
+        cw.castShadow = true;
+        for (let sp = 0; sp < 4; sp++) {
+          const spoke = new THREE.Mesh(spokeG, woodMat);
+          spoke.rotation.z = (sp / 4) * Math.PI;
+          cw.add(spoke);
+        }
+        const hub = new THREE.Mesh(hubG, woodMat);
+        hub.rotation.x = Math.PI / 2;
+        cw.add(hub);
+        cartVisual.add(cw);
+      });
     });
+    // pushing handles and a painted price plank
+    const handleG = trackGeo(new THREE.BoxGeometry(1.0, 0.06, 0.06));
+    [0.3, -0.3].forEach((hz2) => {
+      const hnd = new THREE.Mesh(handleG, woodMat);
+      hnd.position.set(1.28, 0.62, hz2);
+      hnd.rotation.z = -0.18;
+      cartVisual.add(hnd);
+    });
+    const plank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.7, 0.2, 0.03)), trackMat(new THREE.MeshStandardMaterial({ color: '#F3DDB0', roughness: 0.8 })));
+    plank.position.set(0, 0.5, 0.5);
+    cartVisual.add(plank);
     // Stacked display fruits atop the cart
     for (let d = 0; d < 5; d++) {
       const m = new THREE.Mesh(d % 2 === 0 ? melonGeo : mangoGeo, d % 2 === 0 ? melonMat : mangoMat);
