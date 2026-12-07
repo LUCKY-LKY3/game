@@ -34,6 +34,8 @@ export interface GameSettings {
   graphics: 'auto' | 'low' | 'medium' | 'high';
   /** Village ambience: market murmur, birds, rain, thunder */
   ambientSound: boolean;
+  /** 'theme' = adaptive Mohalla Theme, 'mine' = Rain-Slicked Escape mp3 */
+  musicTrack: 'theme' | 'mine';
   /** Cap the game at 30 fps to save battery */
   batterySaver: boolean;
   /** Touch button positions, as pixel offsets from the default spot */
@@ -41,7 +43,7 @@ export interface GameSettings {
 }
 
 const KEY = 'mafia-bhaiyas-settings-v1';
-const DEFAULTS: GameSettings = { musicVolume: 0.55, musicMuted: false, buttonSize: 'M', autoAim: true, beatBonus: true, immyModest: false, leftHanded: false, difficulty: 'pehelwan', gameSpeed: 0.85, shake: 'normal', camera: 'normal', damageNumbers: false, vibration: true, warnShape: false, graphics: 'auto', ambientSound: true, batterySaver: false, buttonOffsets: {} };
+const DEFAULTS: GameSettings = { musicVolume: 0.55, musicMuted: false, buttonSize: 'M', autoAim: true, beatBonus: true, immyModest: false, leftHanded: false, difficulty: 'pehelwan', gameSpeed: 0.85, shake: 'normal', camera: 'normal', damageNumbers: false, vibration: true, warnShape: false, graphics: 'auto', ambientSound: true, musicTrack: 'theme', batterySaver: false, buttonOffsets: {} };
 
 let current: GameSettings = load();
 const listeners = new Set<() => void>();
@@ -59,6 +61,7 @@ function load(): GameSettings {
 function apply(s: GameSettings) {
   soundEngine.setMusicVolume(s.musicVolume);
   soundEngine.setMusicMuted(s.musicMuted);
+  soundEngine.setMusicTrack(s.musicTrack ?? 'theme');
 }
 apply(current);
 

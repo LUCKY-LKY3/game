@@ -473,6 +473,7 @@ export function finishRun(this: StreetBrawlEngine, victory: boolean) {
       : 'THE VILLAGE COUSINS HELD THE STREET';
     soundEngine.playKO();
   }
+  soundEngine.playMusicSting(victory ? 'victory' : 'defeat');
   soundEngine.stopDholLoop();
   this.onMatchFinish?.(victory ? 1 : 2);
 }

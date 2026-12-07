@@ -4,12 +4,17 @@
  * Rage Art drops, and brass temple gongs with zero external audio dependencies.
  */
 import { musicEngine, type MusicMode } from './music';
+import { adaptiveScore } from './score';
+
+export type MusicTrack = 'theme' | 'mine';
 
 class AkharaSoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
   private musicWanted = false;
   private musicPrefMuted = false;
+  /** 'theme' = the synthesised adaptive Mohalla Theme (score.ts), 'mine' = the user's mp3 (music.ts) */
+  private musicTrack: MusicTrack = 'theme';
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -35,6 +40,7 @@ class AkharaSoundEngine {
   public setMuted(m: boolean) {
     this.muted = m;
     musicEngine.setMuted(m || this.musicPrefMuted);
+    adaptiveScore.setMuted(m || this.musicPrefMuted);
     if (!m && this.musicWanted) this.startDholLoop();
   }
 
@@ -676,7 +682,8 @@ class AkharaSoundEngine {
     this.musicWanted = true;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    musicEngine.start(ctx);
+    if (this.musicTrack === 'theme') adaptiveScore.start(ctx);
+    else musicEngine.start(ctx);
     this.bindUnlock();
   }
 
@@ -700,21 +707,40 @@ class AkharaSoundEngine {
 
   public setDholIntensity(mode: MusicMode) {
     musicEngine.setMode(mode);
+    adaptiveScore.setMode(mode);
+  }
+
+  public setMusicTrack(t: MusicTrack) {
+    if (t === this.musicTrack) return;
+    this.musicTrack = t;
+    if (this.musicWanted) {
+      musicEngine.stop();
+      adaptiveScore.stop();
+      this.startDholLoop();
+    }
+  }
+
+  /** Musical cue on top of the theme (victory / defeat). Only the theme has stings. */
+  public playMusicSting(kind: 'victory' | 'defeat') {
+    if (this.musicTrack === 'theme' && this.musicWanted && !this.muted && !this.musicPrefMuted) adaptiveScore.sting(kind);
   }
 
   public stopDholLoop() {
     this.musicWanted = false;
     musicEngine.stop();
+    adaptiveScore.stop();
   }
 
   /** Music-only mute from the settings screen (sound effects stay on) */
   public setMusicMuted(m: boolean) {
     this.musicPrefMuted = m;
     musicEngine.setMuted(m || this.muted);
+    adaptiveScore.setMuted(m || this.muted);
   }
 
   public setMusicVolume(v: number) {
     musicEngine.setVolume(v);
+    adaptiveScore.setVolume(v);
   }
 
   /** Crisp golden metallic ring when timing a perfect Guard Parry! */
