@@ -1,8 +1,8 @@
 /**
  * "Mohalla Theme": the game's own adaptive score, synthesised live with Web Audio.
  *
- * One constant base bed (tanpura drone, sub bass, shaker) always plays. Layers fade in on top per
- * game mode (dhol groove, bansuri hook, tabla + sitar fight layer, brass hype, boss drums, tension
+ * One constant base bed (dhol chaal, sub bass, shaker) always plays. Layers fade in on top per
+ * game mode (extra dhol + rolls, bansuri hook, tumbi + tabla fight layer, brass hype, boss drums, tension
  * tremolo) and the tempo glides between modes. Key: D Phrygian dominant (D Eb F# G A Bb C).
  *
  * Everything is scheduled on a 16th-note grid with a lookahead timer, so the same code can also
@@ -35,22 +35,25 @@ const MODES: Record<ScoreMode, ModePlan> = {
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 /** 8-bar loop. Bass roots per bar (MIDI) */
-const ROOTS = [38, 38, 39, 38, 36, 34, 39, 38];
+const ROOTS = [38, 38, 43, 38, 45, 43, 38, 38];
 /** bansuri hook: [16th step in the 8-bar loop, midi, length in 16ths] */
 const HOOK: [number, number, number][] = [
-  [0, 81, 3], [3, 82, 1], [4, 84, 2], [6, 82, 2], [8, 81, 4], [12, 78, 2], [14, 79, 2],
-  [16, 81, 6], [22, 79, 2], [24, 78, 2], [26, 75, 2], [28, 74, 4],
-  [32, 74, 2], [34, 75, 2], [36, 78, 2], [38, 79, 2], [40, 81, 4], [44, 84, 2], [46, 82, 2],
-  [48, 81, 8], [56, 79, 2], [58, 78, 2], [60, 75, 4],
-  [64, 86, 4], [68, 84, 2], [70, 82, 2], [72, 84, 4], [76, 81, 4],
-  [80, 82, 2], [82, 81, 2], [84, 79, 2], [86, 78, 2], [88, 79, 4], [92, 81, 4],
-  [96, 78, 2], [98, 79, 2], [100, 81, 2], [102, 82, 2], [104, 81, 2], [106, 79, 2], [108, 78, 2], [110, 75, 2],
+  [0, 81, 2], [2, 83, 2], [4, 81, 2], [6, 78, 2], [8, 76, 2], [10, 78, 2], [12, 81, 4],
+  [16, 83, 2], [18, 81, 2], [20, 78, 4], [24, 76, 2], [26, 74, 2], [28, 76, 4],
+  [32, 79, 2], [34, 81, 2], [36, 83, 2], [38, 86, 2], [40, 83, 4], [44, 81, 2], [46, 79, 2],
+  [48, 81, 6], [54, 78, 2], [56, 76, 4], [60, 74, 4],
+  [64, 81, 2], [66, 81, 2], [68, 83, 2], [70, 81, 2], [72, 84, 4], [76, 83, 4],
+  [80, 79, 2], [82, 81, 2], [84, 83, 2], [86, 79, 2], [88, 78, 4], [92, 76, 4],
+  [96, 81, 2], [98, 83, 2], [100, 81, 2], [102, 78, 2], [104, 76, 2], [106, 78, 2], [108, 76, 2], [110, 74, 2],
   [112, 74, 10],
 ];
-/** sitar ostinato offsets from the bar root (one bar of 16ths, -1 = rest) */
-const SITAR = [12, -1, 12, 19, 12, -1, 13, 12, 15, -1, 12, 19, 17, 16, 13, 12];
-/** dhol chaal: d = dagga (bass hand), t = tilli (stick) */
-const DHOL = 'd.t.t.d.d.td.tt.';
+/** tumbi riff: offsets from the bar root, two octaves up (one bar of 16ths, -1 = rest) */
+const SITAR = [12, -1, 12, -1, 14, 12, -1, 9, 12, -1, 12, -1, 16, 14, 12, -1];
+/** bhangra dhol chaal: d = dagga (bass hand), t = tilli (stick). BASE always plays, GROOVE adds the busy one */
+const DHOL_BASE = 'd..t..d.d..t..t.';
+const DHOL_BUSY = 'd.tt.td.d.tt.tdt';
+/** tilli roll into the loop restart (last bar) */
+const DHOL_FILL = 'd.t.d.t.ttttdddd';
 /** tabla: n = na, g = ge, k = ke (muted), . = rest */
 const TABLA = 'g.nkn.gnk.ngn.kn';
 
@@ -96,7 +99,7 @@ export class AdaptiveScore {
     tone.Q.value = 0.5;
     tone.connect(master);
     const bus = ctx.createGain();
-    bus.gain.value = 0.9;
+    bus.gain.value = 0.6;
     bus.connect(tone);
     // small room: generated impulse response
     const ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.6), ctx.sampleRate);
@@ -138,7 +141,6 @@ export class AdaptiveScore {
     this.nextTime = t;
     this.step = 0;
     this.bpm = this.targetBpm = MODES[this.mode].bpm;
-    this.startDrone(t);
     this.applyMode(this.mode, t, 0.4);
     if (realtime && typeof window !== 'undefined') {
       this.timer = window.setInterval(() => this.tick(), 40);
@@ -239,7 +241,14 @@ export class AdaptiveScore {
     const on = (l: Layer) => (this.layerLevel.get(l) ?? 0) > 0.01;
     const bus = this.bus!;
 
-    // BASE: sub bass and shaker (always)
+    // bhangra swing: push the off 16ths late
+    if (s % 2 === 1) t += sd * 0.18;
+    // BASE: dhol chaal, sub bass and shaker (always)
+    {
+      const c = DHOL_BASE[s];
+      if (c === 'd') this.dagga(bus, t, s === 0 ? 0.85 : 0.65);
+      if (c === 't') this.tilli(bus, t, 0.45);
+    }
     if (s === 0 || s === 6 || s === 10 || (s === 14 && bar % 2 === 1)) this.bass(bus, t, root, s === 0 ? sd * 5 : sd * 3, s === 0 ? 1 : 0.75);
     if (s % 2 === 0) this.shaker(bus, t, s % 4 === 2 ? 0.55 : 0.3);
     if (s === 0 && bar % 4 === 0) this.bell(bus, t, 86);
@@ -247,9 +256,9 @@ export class AdaptiveScore {
     const G = (l: Layer) => this.layerGain.get(l)!;
 
     if (on('groove')) {
-      const c = DHOL[s];
-      if (c === 'd') this.dagga(G('groove'), t, s === 0 ? 1 : 0.75);
-      if (c === 't') this.tilli(G('groove'), t, s % 4 === 2 ? 0.8 : 0.55);
+      const c = (bar === 7 ? DHOL_FILL : DHOL_BUSY)[s];
+      if (c === 'd') this.dagga(G('groove'), t, s === 0 ? 1 : 0.7);
+      if (c === 't') this.tilli(G('groove'), t, s % 4 === 3 ? 0.85 : 0.6);
       if (s === 4 || s === 12) this.clap(G('groove'), t, 0.35);
     }
 
@@ -265,14 +274,15 @@ export class AdaptiveScore {
       if (c === 'k') this.tablaKe(G('fight'), t, 0.5);
       if (c === 'g') this.tablaGe(G('fight'), t, 0.8);
       const o = SITAR[s];
-      if (o >= 0) this.sitar(G('fight'), t, root + 12 + o, s % 4 === 0 ? 0.55 : 0.38);
+      if (o >= 0) this.sitar(G('fight'), t, root + 36 + o, s % 4 === 0 ? 0.5 : 0.36);
     }
 
     if (on('hype')) {
       const hit = bar % 2 === 0 ? s === 0 || s === 3 || s === 6 : s === 0 || s === 10 || s === 12;
       if (hit) this.brass(G('hype'), t, [root + 24, root + 28, root + 31], sd * 1.4, 0.5);
       if (s === 4 || s === 12) this.clap(G('hype'), t, 0.7);
-      if (s % 2 === 1 && bar % 2 === 1) this.tilli(G('hype'), t, 0.3);
+      if (s % 2 === 1) this.tilli(G('hype'), t, 0.4);
+      if (s === 10 || s === 14) this.dagga(G('hype'), t, 0.7);
     }
 
     if (on('boss')) {
@@ -282,7 +292,7 @@ export class AdaptiveScore {
     }
 
     if (on('tension')) {
-      this.tremolo(G('tension'), t, [root + 24, root + 25, root + 31], sd * 0.9, s % 4 === 0 ? 0.32 : 0.2);
+      this.tremolo(G('tension'), t, [root + 24, root + 27, root + 31], sd * 0.9, s % 4 === 0 ? 0.32 : 0.2);
       if (s === 0 && bar % 2 === 0) this.bell(G('tension'), t, root + 49);
     }
   }
@@ -311,42 +321,6 @@ export class AdaptiveScore {
     s.connect(out);
     s.start(t, Math.random() * 0.5);
     s.stop(t + dur + 0.02);
-  }
-
-  private startDrone(t: number) {
-    const ctx = this.ctx!;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.13, t + 2);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1100;
-    lp.Q.value = 2;
-    // the tanpura shimmer: filter sweeps slowly
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.18;
-    const lfoAmt = ctx.createGain();
-    lfoAmt.gain.value = 500;
-    lfo.connect(lfoAmt);
-    lfoAmt.connect(lp.frequency);
-    lfo.start(t);
-    lp.connect(g);
-    g.connect(this.bus!);
-    g.connect(this.verb!);
-    const notes: [number, number][] = [[50, 0.5], [57, 0.35], [62, 0.32], [62.07, 0.25], [45, 0.4]];
-    this.drone = [lfo];
-    for (const [m, lv] of notes) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = mtof(m);
-      const og = ctx.createGain();
-      og.gain.value = lv;
-      o.connect(og);
-      og.connect(lp);
-      o.start(t);
-      this.drone.push(o);
-    }
-    this.droneGain = g;
   }
 
   private bass(out: AudioNode, t: number, m: number, dur: number, v: number) {
@@ -389,35 +363,44 @@ export class AdaptiveScore {
     const ctx = this.ctx!;
     const g = ctx.createGain();
     g.connect(out);
-    this.env(g, t, 0.75 * v, 0.003, 0.32);
-    const o = this.osc('sine', 120, t, 0.36, g);
-    o.frequency.exponentialRampToValueAtTime(52, t + 0.18);
-    // skin slap
+    g.connect(this.verb!);
+    this.env(g, t, 0.85 * v, 0.003, 0.42);
+    const o = this.osc('sine', 135, t, 0.48, g);
+    o.frequency.exponentialRampToValueAtTime(58, t + 0.16);
+    const bg = ctx.createGain();
+    bg.connect(out);
+    this.env(bg, t, 0.22 * v, 0.003, 0.12);
+    const b = this.osc('triangle', 210, t, 0.15, bg);
+    b.frequency.exponentialRampToValueAtTime(120, t + 0.1);
+    // goatskin slap
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 900;
+    bp.frequency.value = 700;
     const ng = ctx.createGain();
     bp.connect(ng);
     ng.connect(out);
-    this.env(ng, t, 0.25 * v, 0.002, 0.04);
-    this.noiseSrc(t, 0.05, bp);
+    this.env(ng, t, 0.3 * v, 0.002, 0.05);
+    this.noiseSrc(t, 0.06, bp);
   }
 
+  /** tilli: the thin cane stick on the high skin, a dry crack */
   private tilli(out: AudioNode, t: number, v: number) {
     const ctx = this.ctx!;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 2600;
-    bp.Q.value = 3;
+    bp.frequency.value = 3200;
+    bp.Q.value = 1.4;
     const g = ctx.createGain();
     bp.connect(g);
     g.connect(out);
-    this.env(g, t, 0.38 * v, 0.002, 0.06);
-    this.noiseSrc(t, 0.08, bp);
+    g.connect(this.verb!);
+    this.env(g, t, 0.5 * v, 0.001, 0.045);
+    this.noiseSrc(t, 0.06, bp);
     const tg = ctx.createGain();
     tg.connect(out);
-    this.env(tg, t, 0.16 * v, 0.002, 0.07);
-    this.osc('triangle', 420, t, 0.08, tg);
+    this.env(tg, t, 0.18 * v, 0.001, 0.05);
+    const o = this.osc('triangle', 620, t, 0.06, tg);
+    o.frequency.exponentialRampToValueAtTime(480, t + 0.04);
   }
 
   private clap(out: AudioNode, t: number, v: number) {
@@ -543,7 +526,7 @@ export class AdaptiveScore {
     for (let i = 0; i < len; i++) {
       const a = ring[idx];
       const b = ring[(idx + 1) % period];
-      const nv = (a + b) * 0.4985;
+      const nv = (a + b) * 0.496;
       ring[idx] = nv;
       // jawari buzz: soft clip adds the sitar's bright rattle
       d[i] = Math.tanh(a * 2.2) * 0.5;
@@ -559,10 +542,10 @@ export class AdaptiveScore {
     s.buffer = this.pluck(m);
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 180;
+    hp.frequency.value = 500;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.5 * v, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
     s.connect(hp);
     hp.connect(g);
     g.connect(out);
