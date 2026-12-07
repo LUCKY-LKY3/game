@@ -700,7 +700,10 @@ class AkharaSoundEngine {
       const ctx = this.ensureContext();
       if (!ctx) return;
       ctx.resume().catch(() => {});
-      if (this.musicWanted) musicEngine.start(ctx);
+      if (this.musicWanted) {
+        if (this.musicTrack === 'theme') adaptiveScore.start(ctx);
+        else musicEngine.start(ctx);
+      }
     };
     events.forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
   }
@@ -708,6 +711,12 @@ class AkharaSoundEngine {
   public setDholIntensity(mode: MusicMode) {
     musicEngine.setMode(mode);
     adaptiveScore.setMode(mode);
+  }
+
+  /** Briefly dip the music (power move intros) */
+  public duckMusic(seconds: number) {
+    musicEngine.duck(seconds);
+    adaptiveScore.duck(seconds);
   }
 
   public setMusicTrack(t: MusicTrack) {

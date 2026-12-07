@@ -1,14 +1,13 @@
 // Street brawl engine: powerups methods (bound onto StreetBrawlEngine).
 import { CombatAction } from '../../types/game';
 import { soundEngine } from '../sound';
-import { musicEngine } from '../music';
 import { getSettings } from '../../utils/settings';
 import { HeroRuntime } from './types';
 import type { StreetBrawlEngine } from '../streetBrawlEngine';
 
 export function startHeroPowerup(this: StreetBrawlEngine, hero: HeroRuntime) {
   this.runStats.powerMoves++;
-  musicEngine.duck(1.3);
+  soundEngine.duckMusic(1.3);
   hero.rage = 0;
   hero.invulnTimer = 2.6;
   hero.actionTime = 0;
