@@ -1098,6 +1098,16 @@ export function createFighterRig(
     true,
     0.22
   );
+  // Fists get their own copy of the skin so they can carry an ink outline despite being small
+  const fistMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: appearance.skinTone, roughness: 0.58, metalness: 0.02, sheen: 0.35, sheenRoughness: 0.65,
+      sheenColor: new THREE.Color('#ff8559'), clearcoat: 0.06, clearcoatRoughness: 0.5, bumpMap: skinBump, bumpScale: 0.0045,
+    }),
+    true,
+    0.22
+  );
+  fistMat.userData.forceInk = true;
 
   // Organic limb skin shader (forearms, upper arms, calves) with subtle forearm hair & shadow gradient
   const limbSkinMat = trackMat(
@@ -2156,12 +2166,12 @@ export function createFighterRig(
     fistGroup.position.y = -0.34;
     fistGroup.scale.setScalar(1.12); // slightly oversized cartoon fists read better at game distance
 
-    const palm = new THREE.Mesh(palmBlockGeo, skinMat);
+    const palm = new THREE.Mesh(palmBlockGeo, fistMat);
     palm.position.set(0, 0.004, -0.004);
     palm.castShadow = true;
     fistGroup.add(palm);
 
-    const knuckleBar = new THREE.Mesh(knuckleBridgeGeo, skinMat);
+    const knuckleBar = new THREE.Mesh(knuckleBridgeGeo, fistMat);
     knuckleBar.position.set(0, -0.036, 0.008);
     knuckleBar.castShadow = true;
     fistGroup.add(knuckleBar);
@@ -2170,7 +2180,7 @@ export function createFighterRig(
     const fingerOffsets = [-0.034, -0.011, 0.012, 0.034];
     const fingerLengths = [0.98, 1.06, 1.0, 0.84];
     for (let fIdx = 0; fIdx < 4; fIdx++) {
-      const fBlock = new THREE.Mesh(fingerBlockGeo, skinMat);
+      const fBlock = new THREE.Mesh(fingerBlockGeo, fistMat);
       fBlock.scale.set(0.95, fingerLengths[fIdx], 1.0);
       fBlock.position.set(fingerOffsets[fIdx] * side, -0.038 - (fingerLengths[fIdx] - 0.95) * 0.014, 0.032);
       fBlock.rotation.x = 0.58;
@@ -2179,13 +2189,13 @@ export function createFighterRig(
     }
 
     // Separate articulated thumb wrapping cleanly across the curled fingers
-    const thumbBase = new THREE.Mesh(thumbBaseGeo, skinMat);
+    const thumbBase = new THREE.Mesh(thumbBaseGeo, fistMat);
     thumbBase.position.set(-side * 0.052, -0.006, 0.022);
     thumbBase.rotation.set(0.32, -side * 0.25, side * 0.45);
     thumbBase.castShadow = true;
     fistGroup.add(thumbBase);
 
-    const thumbTip = new THREE.Mesh(thumbTipGeo, skinMat);
+    const thumbTip = new THREE.Mesh(thumbTipGeo, fistMat);
     thumbTip.position.set(-side * 0.024, -0.028, 0.044);
     thumbTip.rotation.set(0.28, -side * 0.15, side * 1.18);
     thumbTip.castShadow = true;
@@ -2257,6 +2267,7 @@ export function createFighterRig(
   const dhotiThighBandGeo = trackGeo(new THREE.TorusGeometry(0.118, 0.017, 8, 20));
   const dhotiHemBandGeo = trackGeo(new THREE.TorusGeometry(0.081, 0.015, 8, 20));
 
+  const solePoints: THREE.Object3D[] = [];
   const buildLeg = (side: -1 | 1) => {
     const legGroup = new THREE.Group();
     legGroup.name = side === -1 ? 'leftLegGroup' : 'rightLegGroup';
@@ -2439,6 +2450,26 @@ export function createFighterRig(
     const footMarker = new THREE.Object3D();
     footMarker.position.set(0, -0.03, 0.02);
     footGroup.add(footMarker);
+    // Sole points (heel + toe at the bottom of the foot) for foot grounding
+    {
+      footGroup.updateMatrixWorld(true);
+      const bb = new THREE.Box3();
+      const inv = new THREE.Matrix4().copy(footGroup.matrixWorld).invert();
+      footGroup.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        bb.union(m.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+      });
+      if (!bb.isEmpty()) {
+        for (const z of [bb.min.z + 0.015, bb.max.z - 0.015]) {
+          const sp = new THREE.Object3D();
+          sp.position.set((bb.min.x + bb.max.x) / 2, bb.min.y, z);
+          footGroup.add(sp);
+          solePoints.push(sp);
+        }
+      }
+    }
 
     knee.add(footGroup);
 
@@ -2566,7 +2597,7 @@ export function createFighterRig(
       leftLeg.hip, leftLeg.knee, rightLeg.hip, rightLeg.knee,
     ];
     const keep = new Set<THREE.Object3D>([
-      ...joints, leftLeg.footMarker, rightLeg.footMarker, leftFootShadow, rightFootShadow, shadowDisc, rageRing,
+      ...joints, leftLeg.footMarker, rightLeg.footMarker, ...solePoints, leftFootShadow, rightFootShadow, shadowDisc, rageRing,
       dizzyFaceGroup, strikeTrailGroup, ...shirtParts, ...bareParts, ...sparkles, ...boxerParts, ...coverProps,
     ]);
     if (kurtaFlaps) {
@@ -2580,6 +2611,19 @@ export function createFighterRig(
     }
   }
   stylizeCharacter(root);
+  {
+    // rest-pose foot height, used by the per-frame foot grounding in applyFighterPose
+    root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    let low = Infinity;
+    for (const sp of solePoints) {
+      sp.getWorldPosition(v);
+      root.worldToLocal(v);
+      low = Math.min(low, v.y);
+    }
+    root.userData.restFootY = low;
+    root.userData.solePoints = solePoints;
+  }
 
   return {
     root,
@@ -2673,6 +2717,13 @@ function evalThreePhase(rawPhase: number) {
  * Drives crisp 3-phase fighting style choreography, strict anti-clipping joint clamps,
  * side-slit kurta cloth physics, and grounded per-foot AO contact shadows.
  */
+/** Actions where both feet belong on the floor (foot grounding applies) */
+const GROUNDED_ACTIONS = new Set<string>([
+  'idle', 'walk_fwd', 'walk_back', 'walk', 'sprint', 'block', 'lp', 'lp2', 'rp', 'kick', 'combo_finisher', 'back_elbow',
+  'throw_execute', 'sweep', 'axe_kick', 'spinning_heel_kick', 'hitstun', 'sidestep_in', 'sidestep_out', 'taunt', 'victory',
+  'clinch', 'dash_attack', 'grabbed_struggle',
+]);
+
 export function applyFighterPose(
   rig: ArticulatedFighterRig,
   action: CombatAction,
@@ -5193,6 +5244,30 @@ export function applyFighterPose(
     rig.torso.rotation.y += side * facing * follow * 0.2;
     rig.hips.rotation.y -= side * facing * follow * 0.1;
     rig.headGroup.rotation.y -= side * facing * follow * 0.08;
+  }
+
+  // ── FOOT GROUNDING: poses rotate hips/knees freely, so shift the whole body so the lowest foot
+  // sits exactly where it does in the rest pose (no sinking into the floor, no floating walk) ──
+  {
+    const ud = rig.root.userData as { restFootY?: number; groundOfs?: number };
+    let target = 0;
+    if (GROUNDED_ACTIONS.has(action) && ud.restFootY !== undefined) {
+      rig.bodyRoot.position.y = 0;
+      rig.root.updateMatrixWorld(true);
+      let low = Infinity;
+      for (const sp of (rig.root.userData.solePoints as THREE.Object3D[] | undefined) ?? []) {
+        sp.getWorldPosition(_footWorld);
+        rig.root.worldToLocal(_footWorld);
+        low = Math.min(low, _footWorld.y);
+      }
+      target = THREE.MathUtils.clamp(0.006 - low, -0.3, 0.3);
+    }
+    // snap while staying grounded (any lag lets feet sink mid-stride); ease only when switching in/out
+    const grounded = GROUNDED_ACTIONS.has(action);
+    const u2 = ud as { wasGrounded?: boolean };
+    ud.groundOfs = grounded && u2.wasGrounded ? target : THREE.MathUtils.lerp(ud.groundOfs ?? 0, target, 0.45);
+    u2.wasGrounded = grounded;
+    rig.bodyRoot.position.y = ud.groundOfs;
   }
 
   // ── CRISP GROUNDED PER-FOOT CONTACT SHADOWS DIRECTLY BENEATH EACH SANDAL/BOOT ──
