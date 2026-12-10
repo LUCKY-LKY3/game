@@ -2856,6 +2856,89 @@ export function buildStreetStage(
     return true;
   };
 
+  // ── Ground contact shading: soft dark pools where props meet the road (one instanced draw) ──
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = aoCanvas.height = 64;
+  {
+    const c = aoCanvas.getContext('2d')!;
+    const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,1)');
+    gr.addColorStop(0.45, 'rgba(0,0,0,0.75)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr;
+    c.fillRect(0, 0, 64, 64);
+  }
+  const aoTex = new THREE.CanvasTexture(aoCanvas);
+  textures.push(aoTex);
+  const aoMat = trackMat(new THREE.MeshBasicMaterial({ color: '#1A0E06', alphaMap: aoTex, transparent: true, opacity: 0.5, depthWrite: false, fog: true }));
+  type AoEntry = { obj: THREE.Object3D; cx: number; cz: number; w: number; d: number; alive: () => boolean };
+  const aoEntries: AoEntry[] = [];
+  const aoBox = new THREE.Box3();
+  const aoV = new THREE.Vector3();
+  group.updateMatrixWorld(true);
+  const addAo = (obj: THREE.Object3D, alive: () => boolean, grow = 1.3) => {
+    aoBox.setFromObject(obj);
+    if (aoBox.isEmpty()) return;
+    aoBox.getCenter(aoV);
+    group.worldToLocal(aoV);
+    const w = (aoBox.max.x - aoBox.min.x) * grow;
+    const d = (aoBox.max.z - aoBox.min.z) * grow;
+    aoEntries.push({ obj, cx: aoV.x - obj.position.x, cz: aoV.z - obj.position.z, w: Math.min(w, 5), d: Math.min(d, 3.5), alive });
+  };
+  stonePillars.forEach((p) => addAo(p.group, () => !p.broken, 1.7));
+  charpoys.forEach((c) => addAo(c.group, () => !c.broken, 1.15));
+  waterPumps.forEach((w) => addAo(w.group, () => !w.broken, 1.4));
+  chaiStalls.forEach((c) => addAo(c.group, () => !c.broken, 1.2));
+  haystacks.forEach((h) => addAo(h.group, () => h.intact && h.group.visible, 1.25));
+  pots.forEach((p) => addAo(p.group, () => !p.broken && p.group.visible, 1.6));
+  fruitCarts.forEach((f) => addAo(f.group, () => !f.broken, 1.2));
+  const aoMesh = new THREE.InstancedMesh(trackGeo(new THREE.PlaneGeometry(1, 1)), aoMat, Math.max(1, aoEntries.length));
+  aoMesh.frustumCulled = false;
+  aoMesh.renderOrder = -1;
+  aoMesh.name = 'ground_contact_ao';
+  group.add(aoMesh);
+  const aoDummy = new THREE.Object3D();
+  let aoTick = 0;
+  const refreshAo = () => {
+    for (let i = 0; i < aoEntries.length; i++) {
+      const a = aoEntries[i];
+      const on = a.alive();
+      aoDummy.position.set(a.obj.position.x + a.cx, 0.012, a.obj.position.z + a.cz);
+      aoDummy.rotation.set(-Math.PI / 2, 0, 0);
+      aoDummy.scale.set(on ? a.w : 0.0001, on ? a.d : 0.0001, 1);
+      aoDummy.updateMatrix();
+      aoMesh.setMatrixAt(i, aoDummy.matrix);
+    }
+    aoMesh.instanceMatrix.needsUpdate = true;
+  };
+  refreshAo();
+  // Shopfront wall base: a darker band where the walls meet the road
+  {
+    aoBox.setFromObject(shopRow);
+    if (!aoBox.isEmpty()) {
+      const bc = document.createElement('canvas');
+      bc.width = 4;
+      bc.height = 64;
+      const c = bc.getContext('2d')!;
+      const gr = c.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(0,0,0,1)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = gr;
+      c.fillRect(0, 0, 4, 64);
+      const bt = new THREE.CanvasTexture(bc);
+      textures.push(bt);
+      const band = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(aoBox.max.x - aoBox.min.x, 1.1)),
+        trackMat(new THREE.MeshBasicMaterial({ color: '#1A0E06', alphaMap: bt, transparent: true, opacity: 0.42, depthWrite: false }))
+      );
+      band.rotation.x = -Math.PI / 2;
+      // shop walls are 3.6 deep centred at z -7.65, so the fronts stand at -5.85; the band runs out from them
+      band.position.set((aoBox.max.x + aoBox.min.x) / 2, 0.011, -5.85 + 0.55);
+      band.renderOrder = -1;
+      group.add(band);
+    }
+  }
+
   const resetProps = () => {
     for (const sp of smashProps) {
       sp.hp = sp.maxHp;
@@ -2985,6 +3068,7 @@ export function buildStreetStage(
     comboCount = 0,
     lightingZoneOverride?: number
   ) => {
+    if (++aoTick % 8 === 0) refreshAo();
     // Keep directional shadow frustum, warm golden-amber rim light, & parallax layers tracking camera X cleanly
     sun.position.set(cameraX + 14, 18, 12);
     sunTarget.position.set(cameraX, 0, 0);

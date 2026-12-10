@@ -473,7 +473,13 @@ export function damageEnemy(this: StreetBrawlEngine,
   // Sparks at the point of contact, at the right height
   const contactX = attacker ? e.x + Math.sign(attacker.x - e.x || 1) * 0.32 : e.x;
   const contactY = e.y + (e.rig.hitKind === 2 ? 0.5 : e.rig.hitKind === 1 ? 1.1 : 1.6);
-  this.spawnParticles(contactX, contactY, e.z, heavy ? 14 : 7, heavy ? 4.2 : 2.6);
+  this.spawnParticles(contactX, contactY, e.z, heavy ? 9 : 4, heavy ? 4.2 : 2.6);
+  // comic starburst at the contact point; action lines on big hits
+  {
+    const big = heavy || e.hp <= 0 || launchVy >= 3.2;
+    this.fx.star(contactX, contactY, e.z, e.rig.hitPower + (big ? 0.2 : 0));
+    if (big && attacker) this.fx.speedLines(contactX, contactY, e.z, e.rig.hitPower);
+  }
   if (attacker) {
     const isKnockdownHit = e.hp <= 0 || launchVy >= 3.2;
     if (e.hp <= 0) this.hitstopTimer = Math.max(this.hitstopTimer, 0.11);

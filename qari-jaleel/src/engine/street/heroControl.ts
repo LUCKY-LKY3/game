@@ -659,7 +659,9 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
     const stopping = Math.abs(hero.vx) > 4.4 && targetVx === 0;
     if (reversing || stopping) {
       hero.footTimer = 0.25;
-      this.spawnParticles(hero.x - Math.sign(hero.vx) * 0.25, 0.08, hero.z, 5, 2.2);
+      this.spawnParticles(hero.x - Math.sign(hero.vx) * 0.25, 0.08, hero.z, 2, 2.2);
+      this.fx.puff(hero.x + Math.sign(hero.vx) * 0.2, hero.z, 0.75, hero.vx * 0.25, 0);
+      this.fx.puff(hero.x, hero.z + 0.1, 0.6, hero.vx * 0.15, 0);
     } else if (Math.hypot(hero.vx, hero.vz) > 1.6) {
       hero.footTimer = 0.34;
       this.spawnParticles(hero.x - hero.facing * 0.2, 0.05, hero.z, 1, 0.9);
@@ -678,7 +680,7 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
     hero.sprintDustTimer -= dt;
     if (hero.sprintDustTimer <= 0) {
       hero.sprintDustTimer = 0.11;
-      this.spawnParticles(hero.x - hero.facing * 0.3, 0.06, hero.z, 3, 1.5);
+      this.fx.puff(hero.x - hero.facing * 0.3, hero.z, 0.5, -hero.vx * 0.12, 0, 0.16);
     }
   } else if (planarSpeed > 0.45) {
     hero.action = 'walk_fwd';

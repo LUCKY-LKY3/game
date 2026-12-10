@@ -95,7 +95,7 @@ export function stylizeCharacter(root: THREE.Object3D) {
     if (!g.attributes.normal || (g as THREE.BufferGeometry).morphAttributes.position) continue;
     if (!g.boundingSphere) g.computeBoundingSphere();
     // thin shells (double-sided cloth, discs, arcs) and tiny bits (eyes, buttons) get no ink
-    if (mat.side === THREE.DoubleSide || !mat.colorWrite || !mat.visible || mat.userData.noInk) continue;
+    if (mat.side === THREE.DoubleSide || !mat.colorWrite || !mat.visible || mat.userData.noInk || mesh.userData.noInk) continue;
     if (!g.boundingSphere || (g.boundingSphere.radius < 0.1 && !mat.userData.forceInk)) continue;
     const hull = new THREE.Mesh(g, getInk());
     hull.userData.ink = true;

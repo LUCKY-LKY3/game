@@ -1,3 +1,4 @@
+import { ImpactFx } from './impactFx';
 import { getBossTraits } from '../data/arcadeBosses';
 import * as THREE from 'three';
 import { FIGHTER_LINES, nickOf, RIVAL_LINES } from '../data/jokes';
@@ -392,6 +393,7 @@ export class AkharaCombatEngine {
   private particleMesh: THREE.InstancedMesh;
   private particleGeo: THREE.BufferGeometry;
   private particleMat: THREE.MeshBasicMaterial;
+  private fx: ImpactFx;
   private particles: Particle[] = [];
   private _dummy = new THREE.Object3D();
   private _camTargetPos = new THREE.Vector3();
@@ -427,6 +429,7 @@ export class AkharaCombatEngine {
     // Pooled VFX mesh
     this.particleGeo = new THREE.DodecahedronGeometry(0.11, 0);
     this.particleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.fx = new ImpactFx(scene, window.matchMedia?.('(pointer: coarse)').matches ?? false);
     this.particleMesh = new THREE.InstancedMesh(
       this.particleGeo,
       this.particleMat,
@@ -887,7 +890,9 @@ export class AkharaCombatEngine {
       f.invulnTimer = tired ? 0.04 : 0.22;
       if (tired) this.pushCallout(f, 'OUT OF BREATH!');
       soundEngine.playWhoosh(1.45);
-      this.spawnParticles(f.x, 0.12, f.z, 6, '#C88D60', 1.8, 0.85);
+      this.spawnParticles(f.x, 0.12, f.z, 3, '#C88D60', 1.8, 0.85);
+      this.fx.puff(f.x, f.z, 0.7, 0, -stepOut * 0.8);
+      this.fx.puff(f.x - f.facing * 0.2, f.z, 0.55, 0, -stepOut * 0.5);
       this.startAction(f, stepOut > 0 ? 'sidestep_out' : 'sidestep_in', 0.3);
       return;
     }
@@ -1100,6 +1105,8 @@ export class AkharaCombatEngine {
     }
 
     soundEngine.playHit(spec.heavy);
+    this.fx.star(impactX, impactY, impactZ, spec.heavy ? 1.3 : 0.75);
+    if (spec.heavy || defender.hp <= 0) this.fx.speedLines(impactX, impactY, impactZ, 1.1);
     this.spawnParticles(
       impactX,
       impactY,
@@ -1951,6 +1958,7 @@ export class AkharaCombatEngine {
 
     // Update pooled 3D VFX particles
     this.updateParticles(dt);
+    this.fx.update(clampedDt);
 
     // Smooth Tekken dynamic camera tracking
     this.updateCamera(camera, clampedDt);
@@ -2113,6 +2121,7 @@ export class AkharaCombatEngine {
   }
 
   public dispose() {
+    this.fx.dispose();
     this.powerupDirector.dispose();
     this.scene.remove(this.particleMesh);
     this.particleGeo.dispose();

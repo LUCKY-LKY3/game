@@ -848,7 +848,9 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
         e.vx = -e.facing * 2.1;
         e.hitFlash = 0.95;
         soundEngine.playParryClang();
-        this.spawnParticles(hero.x + hero.facing * 0.5, 1.25, hero.z, 18, 4.4);
+        this.spawnParticles(hero.x + hero.facing * 0.5, 1.25, hero.z, 12, 4.4);
+        this.fx.star(hero.x + hero.facing * 0.5, 1.35, hero.z, 1.3);
+        this.fx.speedLines(hero.x + hero.facing * 0.5, 1.35, hero.z, 1);
         this.spawnComicPopup(hero.x, 1.95, hero.z, 'PARRY!', '#FDE047');
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
         this.parrySlow = 0.28;
@@ -897,7 +899,9 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
               this.noKnockdownCombo = 0;
             }
           }
-          this.spawnParticles(hero.x, 1.15, hero.z, 8, 2.8);
+          this.spawnParticles(hero.x, 1.15, hero.z, 5, 2.8);
+          this.fx.star(hero.x + Math.sign(e.x - hero.x || 1) * 0.3, hero.rig.hitKind === 1 ? 1.1 : 1.6, hero.z, knockDown ? 1.3 : 0.8);
+          if (knockDown) this.fx.speedLines(hero.x, 1.3, hero.z, 1.1);
           this.hitstopTimer = Math.max(this.hitstopTimer, knockDown ? 0.082 : 0.062);
           this.shakeIntensity = Math.max(this.shakeIntensity, knockDown ? 0.34 : 0.14);
           triggerHaptic(knockDown ? [40, 20, 55] : 26);
@@ -1184,7 +1188,8 @@ export function reviveCousin(this: StreetBrawlEngine, body: { key: string; x: nu
 
 /** Brown dust puff where a cousin hits the ground */
 export function spawnDust(this: StreetBrawlEngine, x: number, z: number, impact: number) {
-  this.spawnParticles(x, 0.15, z, Math.min(14, Math.round(impact * 1.6)), Math.min(4.2, impact * 0.5));
+  this.spawnParticles(x, 0.15, z, Math.min(6, Math.round(impact * 0.6)), Math.min(4.2, impact * 0.5));
+  this.fx.landing(x, z, impact);
 }
 
 /** Extra pain for a cousin thrown into the scenery */

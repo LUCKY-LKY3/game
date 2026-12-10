@@ -1269,9 +1269,18 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   const keep = new Set<THREE.Object3D>([...joints, dizzyStarsGroup, dizzyEyesGroup, shadowDisc]);
   if (bossRageAura) keep.add(bossRageAura);
   if (bikeGroup) keep.add(bikeGroup);
+  const flashSet = new Set<THREE.Material>(hitFlashMaterials);
   for (const j of joints) {
     keep.delete(j);
-    mergeStatic(j, keep, (g) => void trackGeo(g));
+    mergeStatic(j, keep, (g) => void trackGeo(g), {
+      bakeColor: true,
+      special: new Set<THREE.Material>([faceSkinMat]),
+      flash: flashSet,
+      onClone: (_orig, copy, flash) => {
+        materials.push(copy);
+        if (flash) hitFlashMaterials.push(copy);
+      },
+    });
     keep.add(j);
   }
   stylizeCharacter(root);

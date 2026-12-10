@@ -1,3 +1,4 @@
+import { ImpactFx } from './impactFx';
 import { ambience } from './ambience';
 import { emptyCounters, type RunCounters } from '../utils/stats';
 import { getSettings } from '../utils/settings';
@@ -336,6 +337,7 @@ export class StreetBrawlEngine {
   particleGeo: THREE.BufferGeometry;
   particleMat: THREE.MeshBasicMaterial;
   dummy = new THREE.Object3D();
+  fx: ImpactFx;
   ringGeos: THREE.BufferGeometry[] = [];
   ringMats: THREE.Material[] = [];
   ringTexs: THREE.Texture[] = [];
@@ -399,6 +401,7 @@ export class StreetBrawlEngine {
       this.particleMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.scene.add(this.particleMesh);
+    this.fx = new ImpactFx(scene, window.matchMedia?.('(pointer: coarse)').matches ?? false);
 
     this.initProjectilePool();
 
@@ -645,6 +648,7 @@ export class StreetBrawlEngine {
       isSprinting: false,
       sprintDir: 0,
       sprintDustTimer: 0,
+      fxTrail: 0,
       footTimer: 0,
       aerialAttackUsed: false,
       isJumpSlamming: false,
@@ -1003,6 +1007,17 @@ export class StreetBrawlEngine {
       if (this.stage.takeThunder()) ambience.thunder();
     }
     this.updateParticles(dt);
+    this.fx.update(realDt * (getSettings().gameSpeed ?? 1));
+    // dodge dust trail
+    for (const h of this.heroes) {
+      if ((h.action === 'sidestep_in' || h.action === 'sidestep_out') && h.y < 0.1) {
+        h.fxTrail -= realDt;
+        if (h.fxTrail <= 0) {
+          h.fxTrail = 0.045;
+          this.fx.puff(h.x - h.vx * 0.04, h.z - h.vz * 0.04, 0.6, -h.vx * 0.15, -h.vz * 0.15, 0.2);
+        }
+      }
+    }
 
     // Hitstop freeze for crunchy arcade impact feel
     if (this.hitstopTimer > 0) {
@@ -1243,6 +1258,7 @@ export class StreetBrawlEngine {
     this.ringMats.forEach((m) => m.dispose());
     this.ringTexs.forEach((t) => t.dispose());
     this.scene.remove(this.particleMesh);
+    this.fx.dispose();
     this.particleGeo.dispose();
     this.particleMat.dispose();
   }
