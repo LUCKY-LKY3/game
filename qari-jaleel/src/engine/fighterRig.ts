@@ -1956,6 +1956,8 @@ export function createFighterRig(
     rightRim.scale.set(1.18, 0.94, 1);
     rightRim.rotation.y = 0.18;
 
+    brassMat.userData.noInk = true; // thin spectacle frames: ink made them look like goggles
+    lensMat.userData.noInk = true;
     const leftLens = new THREE.Mesh(lensGeo, lensMat);
     leftLens.position.set(-0.062, 0.016, 0.221);
     leftLens.scale.set(1.17, 0.92, 1);
@@ -2020,6 +2022,8 @@ export function createFighterRig(
     rightFrame.scale.set(1.18, 0.78, 1);
     rightFrame.rotation.y = 0.15;
 
+    rimMat.userData.noInk = true;
+    glassMat.userData.noInk = true;
     const leftPane = new THREE.Mesh(paneGeo, glassMat);
     leftPane.position.set(-0.056, 0.017, 0.217);
     leftPane.scale.set(1.16, 0.76, 1);

@@ -375,24 +375,49 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
   // ───────────── hair ─────────────
   const hs = spec.hairStyle;
   if (!hairless) {
-    const hairThick = hs === 'curly_hero' ? 0.014 : hs === 'swept_silver' ? 0.018 : hs === 'swept_dark' ? 0.016 : 0.008;
-    const g = makeShell(hairM, hairThick, (i) => {
+    // thicker hair with combed ridges and a ragged hairline (alpha-tested), instead of a painted cap
+    const hairThick = hs === 'curly_hero' ? 0.022 : hs === 'swept_silver' ? 0.034 : hs === 'swept_dark' ? 0.03 : 0.016;
+    const hairJag = new Float32Array(hairM.length);
+    for (let i = 0; i < hairM.length; i++) {
+      const k = noise3(pos.getX(i) * 48, pos.getY(i) * 20, pos.getZ(i) * 48);
+      hairJag[i] = hairM[i] * (0.72 + 0.55 * k);
+    }
+    const g = makeShell(hairJag, hairThick, (i) => {
       const col = hairCol.clone();
       const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
       if (hs === 'swept_silver') col.lerp(new THREE.Color('#8c8782'), clamp((noise3(px * 12, py * 22, pz * 12) - 0.35) * 1.6, 0, 0.75));
       else col.lerp(new THREE.Color(spec.hairHighlightColor || '#2e2622'), noise3(px * 16, py * 30, pz * 16) * 0.6);
       return col;
-    }, hs === 'swept_dark' || hs === 'swept_silver'
-      ? (i, p) => {
-          // swept back: lift the crown into a quiff and add volume at the back
-          const dy = dirs[i * 3 + 1], dz = dirs[i * 3 + 2];
-          const crown = sstep(0.55, 0.95, dy) * sstep(-0.5, 0.7, dz);
-          p.y += 0.022 * crown;
-          p.z += 0.012 * crown * sstep(0.2, 0.9, dz);
-        }
-      : undefined);
+    }, (i, p) => {
+      const dx = dirs[i * 3], dy = dirs[i * 3 + 1], dz = dirs[i * 3 + 2];
+      const w = sstep(0.2, 0.8, hairM[i]);
+      const nx = nrmA.getX(i), ny = nrmA.getY(i), nzz = nrmA.getZ(i);
+      // combed ridges running front-to-back (swept) or short clumps (crop / curly underlayer)
+      const swept = hs === 'swept_dark' || hs === 'swept_silver';
+      const ridge = swept
+        ? Math.sin(dx * 46 + noise3(pos.getX(i) * 9, 0, pos.getZ(i) * 9) * 4) * 0.5 + 0.5
+        : noise3(pos.getX(i) * 40, pos.getY(i) * 40, pos.getZ(i) * 40);
+      const bump = (ridge - 0.5) * hairThick * 0.45 * w;
+      p.x += nx * bump;
+      p.y += ny * bump;
+      p.z += nzz * bump;
+      if (swept) {
+        // lift the crown into a quiff and add volume at the back
+        const crown = sstep(0.55, 0.95, dy) * sstep(-0.5, 0.7, dz);
+        p.y += 0.03 * crown;
+        p.z += 0.016 * crown * sstep(0.2, 0.9, dz);
+      }
+    });
     if (g) {
-      const mesh = new THREE.Mesh(trackGeo(g), fibreMat(0.85));
+      const hm = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: '#ffffff', vertexColors: true, roughness: 0.85, metalness: 0.03, bumpMap: fibre, bumpScale: 2.2, alphaTest: 0.5,
+        }),
+        true,
+        0.12
+      );
+      hm.userData.noInk = true; // ink in the combed ridges drew black stripes
+      const mesh = new THREE.Mesh(trackGeo(g), hm);
       mesh.castShadow = true;
       group.add(mesh);
     }
@@ -429,7 +454,7 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
         true,
         0.1
       );
-      curlMat.color.copy(hairCol);
+      curlMat.color.copy(hairCol).lerp(new THREE.Color('#5a4a40'), 0.25);
       const count = o.isMobile ? 70 : 110;
       const m = new THREE.Matrix4();
       const inst = new THREE.InstancedMesh(curlGeo, curlMat, count);
@@ -451,9 +476,12 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
         q.setFromEuler(e);
         m.compose(p, q, sc);
         inst.setMatrixAt(placed, m);
+        // per-curl shade so the mop reads as hair, not black balls
+        inst.setColorAt(placed, new THREE.Color(1, 1, 1).multiplyScalar(0.75 + rnd() * 0.6));
         placed++;
       }
       inst.count = placed;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       inst.castShadow = true;
       group.add(inst);
     }

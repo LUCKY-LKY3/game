@@ -122,20 +122,21 @@ export function limbGeometry(rTop: number, rBot: number, len: number): THREE.Buf
 
 /** A clenched fist: palm, knuckles and thumb. Origin at the wrist, hanging down (-Y). */
 export function fistGroup(geos: FistGeos, skin: THREE.Material): THREE.Group {
+  // Chunky cartoon fist: rounded palm, a row of knuckles sitting flush, a thick thumb across the front
   const g = new THREE.Group();
   const palm = new THREE.Mesh(geos.palm, skin);
-  palm.position.y = -0.05;
-  palm.scale.set(1.05, 1.15, 0.85);
+  palm.position.y = -0.055;
+  palm.scale.set(1.08, 1.1, 0.9);
   palm.castShadow = true;
   g.add(palm);
   for (let k = 0; k < 4; k++) {
     const kn = new THREE.Mesh(geos.knuckle, skin);
-    kn.position.set(-0.033 + k * 0.022, -0.1, 0.025);
+    kn.position.set(-0.036 + k * 0.024, -0.1 + Math.abs(k - 1.5) * 0.004, 0.026);
     g.add(kn);
   }
   const thumb = new THREE.Mesh(geos.thumb, skin);
-  thumb.position.set(0.045, -0.06, 0.03);
-  thumb.rotation.set(0.4, 0, -0.5);
+  thumb.position.set(0.04, -0.07, 0.042);
+  thumb.rotation.set(0.3, 0, -1.1);
   g.add(thumb);
   return g;
 }
@@ -146,39 +147,45 @@ export interface FistGeos {
 }
 export function makeFistGeos(track: <T extends THREE.BufferGeometry>(g: T) => T): FistGeos {
   return {
-    palm: track(new THREE.SphereGeometry(0.055, 10, 8)),
-    knuckle: track(new THREE.SphereGeometry(0.019, 6, 5)),
-    thumb: track(new THREE.CapsuleGeometry(0.017, 0.035, 3, 6)),
+    palm: track(new THREE.SphereGeometry(0.06, 12, 10)),
+    knuckle: track(new THREE.SphereGeometry(0.022, 8, 6)),
+    thumb: track(new THREE.CapsuleGeometry(0.019, 0.034, 4, 8)),
   };
 }
 
 /** Bare foot in a village chappal. Origin at the ankle. */
 export function chappalFoot(geos: FootGeos, skin: THREE.Material, sole: THREE.Material, strap: THREE.Material): THREE.Group {
   const g = new THREE.Group();
+  // flat-bottomed foot with an instep and a row of toes poking out the front
   const foot = new THREE.Mesh(geos.foot, skin);
-  foot.position.set(0, -0.03, 0.05);
-  foot.scale.set(0.9, 0.55, 1.7);
+  foot.position.set(0, -0.032, 0.045);
+  foot.scale.set(0.95, 0.55, 1.65);
   foot.castShadow = true;
+  const toes = new THREE.Mesh(geos.toes, skin);
+  toes.position.set(0, -0.045, 0.135);
+  toes.rotation.z = Math.PI / 2;
   const s = new THREE.Mesh(geos.sole, sole);
-  s.position.set(0, -0.065, 0.05);
-  s.scale.set(1, 1, 1.9);
+  s.position.set(0, -0.068, 0.055);
+  s.scale.set(1, 1, 1.95);
   s.castShadow = true;
   const st = new THREE.Mesh(geos.strap, strap);
-  st.position.set(0, -0.04, 0.09);
+  st.position.set(0, -0.04, 0.1);
   st.rotation.x = Math.PI / 2.4;
-  g.add(foot, s, st);
+  g.add(foot, toes, s, st);
   return g;
 }
 export interface FootGeos {
   foot: THREE.BufferGeometry;
+  toes: THREE.BufferGeometry;
   sole: THREE.BufferGeometry;
   strap: THREE.BufferGeometry;
 }
 export function makeFootGeos(track: <T extends THREE.BufferGeometry>(g: T) => T): FootGeos {
   return {
-    foot: track(new THREE.SphereGeometry(0.058, 10, 8)),
-    sole: track(new THREE.CylinderGeometry(0.068, 0.072, 0.024, 14)),
-    strap: track(new THREE.TorusGeometry(0.05, 0.012, 6, 12, Math.PI)),
+    foot: track(new THREE.SphereGeometry(0.062, 12, 8)),
+    toes: track(new THREE.CapsuleGeometry(0.022, 0.06, 4, 8)),
+    sole: track(new THREE.CylinderGeometry(0.072, 0.076, 0.026, 16)),
+    strap: track(new THREE.TorusGeometry(0.054, 0.013, 6, 12, Math.PI)),
   };
 }
 

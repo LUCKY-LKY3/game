@@ -567,6 +567,11 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   const skinMat = trackFlashMat(
     new THREE.MeshStandardMaterial({ color: spec.skinTone, roughness: 0.68, metalness: 0.03 })
   );
+  // Hands and feet get their own skin copy so they carry ink outlines despite being small
+  const extremityMat = trackFlashMat(
+    new THREE.MeshStandardMaterial({ color: spec.skinTone, roughness: 0.68, metalness: 0.03 })
+  );
+  extremityMat.userData.forceInk = true;
   const faceSkinMat = trackMat(
     new THREE.MeshStandardMaterial({ color: spec.skinTone, roughness: 0.66, metalness: 0.03 })
   );
@@ -607,6 +612,7 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   const sandalMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#3E2723', roughness: 0.72, metalness: 0.05 })
   );
+  sandalMat.userData.forceInk = true;
 
   const root = new THREE.Group();
   root.name = `thug_${spec.id}`;
@@ -1011,12 +1017,12 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
 
   // ── ARTICULATED ARMS + OPTIONAL CLUB ────────────────────────────────────────
   const beefy = spec.archetype === 'idiot' ? 1 : 1.18;
-  const upperArmGeo = trackGeo(limbGeometry(0.072 * beefy, 0.06 * beefy, 0.27));
-  const foreArmGeo = trackGeo(limbGeometry(0.06 * beefy, 0.045 * beefy, 0.22));
+  const upperArmGeo = trackGeo(limbGeometry(0.08 * beefy, 0.066 * beefy, 0.27));
+  const foreArmGeo = trackGeo(limbGeometry(0.066 * beefy, 0.052 * beefy, 0.22));
   const sleeveGeo = trackGeo(new THREE.CylinderGeometry(0.088, 0.083, 0.17, 14, 1, true));
   const sleeveHemGeo = trackGeo(new THREE.TorusGeometry(0.084, 0.012, 6, 14));
   const fistGeos = makeFistGeos(trackGeo);
-  const elbowCapGeo = trackGeo(new THREE.SphereGeometry(0.06 * beefy, 10, 8));
+  const elbowCapGeo = trackGeo(new THREE.SphereGeometry(0.066 * beefy, 10, 8));
 
   const buildArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
@@ -1046,9 +1052,9 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
     fore.castShadow = true;
     elbow.add(fore);
 
-    const fist = fistGroup(fistGeos, skinMat);
+    const fist = fistGroup(fistGeos, extremityMat);
     fist.position.y = -0.22;
-    fist.scale.setScalar(beefy);
+    fist.scale.setScalar(beefy * 1.12);
     elbow.add(fist);
 
     return { shoulder, elbow };
@@ -1101,12 +1107,12 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   }
 
   // ── ARTICULATED LEGS ────────────────────────────────────────────────────────
-  const thighGeo = trackGeo(limbGeometry(0.105, 0.082, 0.4));
-  const shinGeo = trackGeo(limbGeometry(0.074, 0.052, 0.36));
-  const clothShinGeo = trackGeo(limbGeometry(0.086, 0.072, 0.36));
+  const thighGeo = trackGeo(limbGeometry(0.116, 0.09, 0.4));
+  const shinGeo = trackGeo(limbGeometry(0.084, 0.06, 0.36));
+  const clothShinGeo = trackGeo(limbGeometry(0.095, 0.078, 0.36));
   const shortsHemGeo = trackGeo(new THREE.TorusGeometry(0.098, 0.014, 6, 14));
   const footGeos = makeFootGeos(trackGeo);
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.084, 10, 8));
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.09, 10, 8));
 
   const buildLeg = (side: -1 | 1) => {
     const hip = new THREE.Group();
@@ -1140,7 +1146,7 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
       knee.add(shin);
     }
 
-    const foot = chappalFoot(footGeos, skinMat, sandalMat, strapMat);
+    const foot = chappalFoot(footGeos, extremityMat, sandalMat, strapMat);
     foot.position.set(0, -0.36, 0);
     knee.add(foot);
 
