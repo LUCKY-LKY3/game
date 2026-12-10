@@ -160,8 +160,20 @@ export function evaluateHeroAttackHits(this: StreetBrawlEngine, hero: HeroRuntim
         : is360Sweep
           ? (e.x >= hero.x ? 1 : -1)
           : hero.facing;
-      const kb = (spec.knockbackX + (weapon?.kind === 'chair' ? 1.15 : 0) + (isBollywoodSlap ? 0.9 : 0) + (lazyMul > 1 ? 2.2 : 0)) * pushDir;
-      const launchY = weapon?.kind === 'chair' ? Math.max(spec.launchY, 4.1) : lazyMul > 1 ? Math.max(spec.launchY, 3.6) : spec.launchY;
+      let kb = (spec.knockbackX + (weapon?.kind === 'chair' ? 1.15 : 0) + (isBollywoodSlap ? 0.9 : 0) + (lazyMul > 1 ? 2.2 : 0)) * pushDir;
+      let launchY = weapon?.kind === 'chair' ? Math.max(spec.launchY, 4.1) : lazyMul > 1 ? Math.max(spec.launchY, 3.6) : spec.launchY;
+      let dmgMod = 1;
+      const stomped = hero.heavyMod === 'stomp' && e.action === 'knockdown' && e.y <= 0.2;
+      if (hero.heavyMod === 'launch' && !e.onBike && e.spec.archetype !== 'boss') {
+        // Rising launcher: straight up, barely any push, so a jump can follow him
+        launchY = 7.2;
+        kb = pushDir * 0.35;
+        hero.juggleTimer = 1.8;
+      } else if (stomped) {
+        launchY = 0;
+        kb = pushDir * 0.2;
+        dmgMod = 1.3;
+      }
 
       // Clean Hit Feedback: limit comic callouts strictly to combo finishers, throws, back-elbows, and critical hits!
       const isFinisher = hero.action === 'combo_finisher';
@@ -193,6 +205,10 @@ export function evaluateHeroAttackHits(this: StreetBrawlEngine, hero: HeroRuntim
         popup = hero.style === 'kung_fu_master' ? 'WATAAAH!' : hero.style === 'bollywood_hero' ? 'THAPPAD!' : hero.comboCount >= 4 ? 'KHALLAS!' : 'DHISHUM!';
       } else if (isThrow) {
         popup = 'DHISHUM!';
+      } else if (hero.heavyMod === 'launch' && launchY > 7) {
+        popup = 'LAUNCHER!';
+      } else if (stomped) {
+        popup = 'STOMP!';
       } else if (isCriticalKO) {
         popup = weapon?.kind === 'lathi' ? 'BONK!' : isBollywoodSlap ? 'THAPPAD!' : 'DHISHUM!';
       }
@@ -209,7 +225,31 @@ export function evaluateHeroAttackHits(this: StreetBrawlEngine, hero: HeroRuntim
         e.vz = -3.8;
       }
 
-      this.damageEnemy(e, hero, effectiveDmg, heavy, kb, launchY, popup);
+      const wasAirborne = e.y > 0.3 && hero.y > 0.3 && (hero.juggleTimer ?? 0) > 0;
+      this.damageEnemy(e, hero, Math.round(effectiveDmg * dmgMod), heavy || stomped, kb, launchY, popup);
+      if (stomped && e.alive) {
+        // pinned to the floor a bit longer
+        e.action = 'knockdown';
+        e.actionTime = 0;
+        e.actionDuration = 0.75;
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.2);
+        this.spawnDust(e.x, e.z, 6);
+      }
+      if (wasAirborne && e.alive) {
+        // Air combo: keep him floating for a few hits
+        e.airHits = (e.airHits ?? 0) + 1;
+        if (e.airHits <= 4) {
+          e.vy = Math.max(e.vy, 4.2);
+          e.vx = hero.facing * 0.8;
+          e.action = 'knockdown';
+          e.actionTime = 0;
+          e.actionDuration = 0.72;
+          hero.juggleTimer = Math.max(hero.juggleTimer ?? 0, 0.9);
+          this.spawnComicPopup(e.x, e.y + 2.1, e.z, `AIR COMBO x${e.airHits}!`, '#38BDF8');
+          this.score += 60 * e.airHits;
+          if (hero.index === this.activeHeroIndex) this.addStyle('hit', `air${e.airHits}`);
+        }
+      }
       if (hero.action === 'combo_finisher') this.signatureFinisherFx(hero, e);
       if (hero.style === 'lazy_giant' && Math.random() < 0.45) {
         // Everyone nearby is in awe of how big he is
@@ -325,6 +365,12 @@ export function smashPropFx(this: StreetBrawlEngine, sp: import('../streetStage'
     const label = sp.kind === 'pillar' ? 'PILLAR SMASHED!' : sp.kind === 'charpoy' ? 'CHARPOY SMASHED!' : sp.kind === 'pump' ? 'PUMP SMASHED!' : 'STALL SMASHED!';
     this.spawnComicPopup(sp.x, 2.1, sp.z, label, '#FACC15');
     this.score += 100;
+    // Wreckage you can fight with: charpoy legs and pump handles become lathis, stalls spill coconuts
+    const drop = sp.kind === 'charpoy' || sp.kind === 'pump' ? 'lathi' : sp.kind === 'pillar' ? null : 'coconut';
+    if (drop) {
+      const tz = THREE.MathUtils.clamp(sp.z + 1.2, LANE_MIN_Z + 0.4, LANE_MAX_Z - 0.4);
+      this.stage.spawnCrowdDrop(drop, sp.x, sp.z, sp.x + dirX * 0.8, tz);
+    }
   } else {
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.12);
   }
@@ -499,6 +545,10 @@ export function damageEnemy(this: StreetBrawlEngine,
     if (e.spec.archetype === 'boss') this.bossesDefeated += 1;
     this.score += Math.round(e.spec.scoreValue * this.scoreMult * this.styleMult());
     this.maybeDropPickup(e);
+    // Club-carrying cousins drop their lathi, others sometimes drop something to throw
+    const lz = THREE.MathUtils.clamp(e.z, LANE_MIN_Z + 0.4, LANE_MAX_Z - 0.4);
+    if (e.spec.hasClub && Math.random() < 0.6) this.stage.spawnCrowdDrop('lathi', e.x, e.z, e.x, lz);
+    else if (e.spec.archetype !== 'boss' && Math.random() < 0.1) this.stage.spawnCrowdDrop('coconut', e.x, e.z, e.x, lz);
     soundEngine.playKO();
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.3);
 

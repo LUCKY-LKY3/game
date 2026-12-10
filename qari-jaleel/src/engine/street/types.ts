@@ -95,6 +95,10 @@ export interface HeroRuntime {
   callout: string;
   calloutSeq: number;
   heldWeapon: BrawlHeldWeapon | null;
+  /** modifier on the current heavy: forward+heavy launcher, down+heavy ground stomp */
+  heavyMod?: 'launch' | 'stomp';
+  /** seconds left in which jump attacks can juggle a launched cousin */
+  juggleTimer?: number;
   weaponMeshes: HeroWeaponMeshes;
   activeRing: THREE.Mesh;
   activeRingMat: THREE.MeshBasicMaterial;
@@ -151,6 +155,12 @@ export interface EnemyRuntime {
   bowlingOwnerIdx: 0 | 1;
   bowlingHitUids: Set<number>;
   wallBounced: boolean;
+  /** hits taken in the current air juggle (reset on landing) */
+  airHits?: number;
+  /** a coward who already ran off once this fight */
+  fled?: boolean;
+  /** which side of the hero this cousin is going around to (surround tactic) */
+  flankSide?: 1 | -1;
   burnTimer: number;
   burnTickTimer: number;
   burnOwnerIdx: 0 | 1;

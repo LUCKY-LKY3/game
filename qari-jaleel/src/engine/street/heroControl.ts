@@ -277,6 +277,7 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
   }
 
   // ── AIRBORNE JUMP & AERIAL COMBO PHYSICS ─────────────────────────────────
+  if (hero.juggleTimer && hero.juggleTimer > 0) hero.juggleTimer = Math.max(0, hero.juggleTimer - dt);
   if (hero.y > 0.001 || hero.vy > 0) {
     if (!hero.aerialAttackUsed && hero.action !== 'hitstun' && hero.action !== 'knockdown') {
       if (wantRp) {
@@ -305,7 +306,16 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
 
     if (HERO_MOVES[hero.action]) {
       hero.actionTime += dt;
+      const before = hero.hitIdsThisSwing.size;
       this.evaluateHeroAttackHits(hero);
+      // Air combo: landing an aerial hit on a juggled cousin lets you attack again before landing
+      if (hero.juggleTimer && hero.juggleTimer > 0 && hero.hitIdsThisSwing.size > before && hero.aerialAttackUsed) {
+        const juggled = this.enemies.some((e) => e.alive && e.y > 0.3 && hero.hitIdsThisSwing.has(e.uid) && (e.airHits ?? 0) < 4);
+        if (juggled) {
+          hero.aerialAttackUsed = false;
+          hero.vy = Math.max(hero.vy, 3.2);
+        }
+      }
     } else if (hero.action === 'jump_slam') {
       hero.actionTime += dt;
     }
@@ -356,6 +366,21 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
   if (hero.actionDuration > 0) {
     const isLightJab = hero.action === 'lp' || hero.action === 'lp2';
 
+    // Launcher connected: JUMP cancels the recovery and chases him into the air
+    if (hero.heavyMod === 'launch' && (hero.juggleTimer ?? 0) > 0 && (wantJump || hero.bufferedAction === 'jump')) {
+      hero.bufferedAction = null;
+      hero.bufferTimer = 0;
+      this.executeHeroCombatInput(hero, 'jump', inp);
+      return;
+    }
+    // Dodge can cancel any strike once its hit frames are over (light jabs almost at once)
+    const curSpec = HERO_MOVES[hero.action];
+    if (wantSidestep && curSpec && hero.y <= 0.05 && (isLightJab ? hero.actionTime >= 0.06 : hero.actionTime > curSpec.activeEnd)) {
+      hero.bufferedAction = null;
+      hero.bufferTimer = 0;
+      this.performDodgeSidestep(hero, inp);
+      return;
+    }
     // Allow GUARD or STEP 3D dodge to cancel immediately out of light jabs!
     if (isLightJab && hero.actionTime >= 0.06) {
       if (wantSidestep) {
@@ -378,25 +403,25 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
 
     // Buffer next strike during short cancel window near end of recovery!
     const remaining = hero.actionDuration - hero.actionTime;
-    if (remaining <= 0.3 && hero.action !== 'hitstun' && hero.action !== 'knockdown') {
+    if (remaining <= Math.max(0.3, hero.actionDuration * 0.7) && hero.action !== 'hitstun' && hero.action !== 'knockdown' && !(hero.bufferedAction === 'jump' && (hero.juggleTimer ?? 0) > 0)) {
       if (wantLp) {
         hero.bufferedAction = 'lp';
-        hero.bufferTimer = 0.3;
+        hero.bufferTimer = remaining + 0.22;
       } else if (wantRp) {
         hero.bufferedAction = 'rp';
-        hero.bufferTimer = 0.3;
+        hero.bufferTimer = remaining + 0.22;
       } else if (wantKick) {
         hero.bufferedAction = 'kick';
-        hero.bufferTimer = 0.3;
+        hero.bufferTimer = remaining + 0.22;
       } else if (wantThrow) {
         hero.bufferedAction = 'throw';
-        hero.bufferTimer = 0.3;
+        hero.bufferTimer = remaining + 0.22;
       } else if (wantJump) {
         hero.bufferedAction = 'jump';
-        hero.bufferTimer = 0.3;
+        hero.bufferTimer = remaining + 0.22;
       } else if (wantSidestep) {
         hero.bufferedAction = 'dodge';
-        hero.bufferTimer = 0.3;
+        hero.bufferTimer = remaining + 0.22;
       }
     }
 
@@ -467,6 +492,7 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
     hero.action = 'jump';
     hero.actionTime = 0;
     hero.actionDuration = 0;
+    chaseLaunched(this, hero);
     this.spawnParticles(hero.x, 0.08, hero.z, 7, 2.0);
     soundEngine.playJump();
     return;
@@ -665,6 +691,7 @@ export function executeHeroCombatInput(this: StreetBrawlEngine,
     hero.action = 'jump';
     hero.actionTime = 0;
     hero.actionDuration = 0;
+    chaseLaunched(this, hero);
     soundEngine.playJump();
     return;
   }
@@ -714,9 +741,30 @@ export function executeHeroCombatInput(this: StreetBrawlEngine,
         Math.abs(e.x - hero.x) <= 1.25 &&
         Math.abs(e.z - hero.z) <= 0.75
     );
-    if (closeStunned && (inp.left || inp.right)) {
+    const holdingFwd = (inp.right && hero.facing === 1) || (inp.left && hero.facing === -1);
+    const holdingBack = (inp.left && hero.facing === 1) || (inp.right && hero.facing === -1);
+    // Back + HEAVY next to a stunned cousin: hurl him over your shoulder
+    if (closeStunned && holdingBack) {
       const dir: 1 | -1 = inp.left ? -1 : 1;
       this.hurlClinchedEnemy(hero, closeStunned, dir);
+      return;
+    }
+    // Down + HEAVY over a floored cousin: ground stomp
+    if (inp.down && !inp.up) {
+      const downed = this.enemies.find(
+        (e) => e.alive && e.action === 'knockdown' && e.y <= 0.15 && Math.abs(e.x - hero.x) <= 1.7 && Math.abs(e.z - hero.z) <= 0.95
+      );
+      if (downed) {
+        hero.facing = downed.x >= hero.x ? 1 : -1;
+        this.startHeroMove(hero, 'axe_kick');
+        hero.heavyMod = 'stomp';
+        return;
+      }
+    }
+    // Forward + HEAVY: rising launcher, then JUMP to chase him into the air
+    if (holdingFwd && hero.style !== 'lazy_giant') {
+      this.startHeroMove(hero, 'rp');
+      hero.heavyMod = 'launch';
       return;
     }
     this.startHeroMove(hero, 'rp');
@@ -910,6 +958,17 @@ export function throwHeldProp(this: StreetBrawlEngine, hero: HeroRuntime) {
     slot.z = hero.z;
     slot.vx = hero.facing * (w.kind === 'coconut' ? 12.2 : 10.2);
     slot.vy = 1.6;
+    // aim assist: curve toward the nearest cousin in front so throws actually land
+    slot.vz = 0;
+    let best = 9;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const fx = (e.x - hero.x) * hero.facing;
+      if (fx > 0.4 && fx < best && Math.abs(e.z - hero.z) < 2.2) {
+        best = fx;
+        slot.vz = ((e.z - hero.z) / fx) * Math.abs(slot.vx);
+      }
+    }
     slot.life = 1.4;
     slot.damage = w.kind === 'stool' ? 34 : 30;
     slot.hitUids.clear();
@@ -1031,6 +1090,7 @@ export function startHeroMove(this: StreetBrawlEngine, hero: HeroRuntime, move: 
   if (!spec) return;
   hero.action = move;
   hero.actionTime = 0;
+  hero.heavyMod = undefined;
   const boxerBoost =
     (hero.profile.id === 'rebel_enforcer' && (move === 'lp' || move === 'lp2' || move === 'rp')) ? 0.64 :
     (hero.style === 'street_boxer' && (move === 'lp' || move === 'lp2')) ||
@@ -1053,7 +1113,7 @@ export function startHeroMove(this: StreetBrawlEngine, hero: HeroRuntime, move: 
   hero.hitIdsThisSwing.clear();
   if (move === 'combo_finisher') this.announceSignature(hero);
   // Auto-aim: strikes turn toward a close enemy standing behind you and slide a little toward its lane
-  if (getSettings().autoAim && (move === 'lp' || move === 'lp2' || move === 'rp' || move === 'kick')) {
+  if (getSettings().autoAim && (move === 'lp' || move === 'lp2' || move === 'rp' || move === 'kick' || move === 'combo_finisher' || move === 'axe_kick' || move === 'spinning_heel_kick')) {
     const near = this.findNearestLivingEnemy(hero.x, hero.z);
     if (near) {
       const dx = near.x - hero.x;
@@ -1064,7 +1124,7 @@ export function startHeroMove(this: StreetBrawlEngine, hero: HeroRuntime, move: 
           (o) => o.alive && o.uid !== near.uid && (o.x - hero.x) * hero.facing > 0 && Math.abs(o.x - hero.x) < 2.4 && Math.abs(o.z - hero.z) < 1.0
         );
         if (side !== hero.facing && frontClear) hero.facing = side;
-        if (side === hero.facing) hero.z += Math.max(-0.35, Math.min(0.35, dz * 0.6));
+        if (side === hero.facing) hero.z += Math.max(-0.45, Math.min(0.45, dz * 0.75));
       }
     }
   }
@@ -1113,4 +1173,25 @@ export function startHeroMove(this: StreetBrawlEngine, hero: HeroRuntime, move: 
   } else {
     soundEngine.playWhoosh(spec.heavy ? 0.85 : 1.15);
   }
+}
+
+/** After a launcher, a jump homes in on the cousin in the air (super jump) so the air combo connects */
+function chaseLaunched(engine: StreetBrawlEngine, hero: HeroRuntime) {
+  if (!hero.juggleTimer || hero.juggleTimer <= 0) return;
+  let best: EnemyRuntime | null = null;
+  let bd = 5.2;
+  for (const e of engine.enemies) {
+    if (!e.alive || e.y < 0.4) continue;
+    const d = Math.hypot(e.x - hero.x, (e.z - hero.z) * 1.5);
+    if (d < bd) {
+      bd = d;
+      best = e;
+    }
+  }
+  if (!best) return;
+  hero.facing = best.x >= hero.x ? 1 : -1;
+  hero.vy = 11.2;
+  hero.vx = (best.x - hero.x) * 2.1;
+  hero.vz = (best.z - hero.z) * 2.4;
+  engine.spawnComicPopup(hero.x, 2.4, hero.z, 'CHASE!', '#38BDF8');
 }

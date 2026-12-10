@@ -171,6 +171,14 @@ export function PauseModal({
               <span className="font-mono-num text-xs text-[#F59E0B]">
                 P1: G {mode === 'versus_2p' ? ' / P2: K' : ''}
               </span>
+              {isBrawl && (
+                <>
+                  <span className="text-[#F8F4EC]">Launcher → Air Combo</span>
+                  <span className="font-mono-num text-xs text-[#38BDF8]">Fwd + G, then Space + F/H</span>
+                  <span className="text-[#F8F4EC]">Ground Stomp / Shoulder Throw</span>
+                  <span className="font-mono-num text-xs text-[#F59E0B]">S + G on floored · Back + G on stunned</span>
+                </>
+              )}
               <span className="text-[#F8F4EC]">3-Hit Martial Kick Chain</span>
               <span className="font-mono-num text-xs text-[#FB923C]">
                 H → H → H (Roundhouse → Spin Heel → Tornado)
@@ -203,7 +211,7 @@ export function PauseModal({
             )}
             <p className="text-xs text-[#B6AA9A]">
               {isBrawl
-                ? 'Smash fruit carts and clay pots, kick stray cricket balls, throw cousins into Banyan stone pillars or water pumps, and press Switch if grabbed from behind!'
+                ? 'Smashed charpoys and pumps leave lathis, stalls spill coconuts. Smash fruit carts and clay pots, kick stray cricket balls, throw cousins into Banyan stone pillars or water pumps, and press Switch if grabbed from behind!'
                 : 'Use 2.5D Sidestep to slip past linear punches and punish from the flank. On touch devices, tap the gamepad icon in the top bar anytime.'}
             </p>
             <button
@@ -222,7 +230,11 @@ export function PauseModal({
 
 const TOUCH_MOVES: { name: string; how: string; color: string; brawlOnly?: boolean }[] = [
   { name: '3-hit combo + finisher', how: 'ATTACK, ATTACK, HEAVY', color: '#F59E0B' },
-  { name: 'Heavy hook / launcher', how: 'HEAVY', color: '#F59E0B' },
+  { name: 'Heavy hook', how: 'HEAVY', color: '#F59E0B' },
+  { name: 'Launcher + air combo', how: 'Push forward + HEAVY, then JUMP and ATTACK/KICK in the air', color: '#38BDF8', brawlOnly: true },
+  { name: 'Ground stomp', how: 'Push down + HEAVY over a floored cousin', color: '#F59E0B', brawlOnly: true },
+  { name: 'Over-the-shoulder throw', how: 'Push back + HEAVY on a stunned cousin', color: '#C084FC', brawlOnly: true },
+  { name: 'Dodge cancel', how: 'Tap GUARD right after any hit lands', color: '#5EEAD4', brawlOnly: true },
   { name: 'Kick chain', how: 'KICK x3', color: '#FB923C' },
   { name: 'Axe kick / low sweep', how: 'Push up or down + KICK', color: '#FB923C' },
   { name: 'Flying kick', how: 'JUMP, then KICK', color: '#FB923C' },

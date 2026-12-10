@@ -35,6 +35,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
         const impact = -e.vy;
         e.y = 0;
         e.vy = 0;
+        e.airHits = 0;
         if (impact > 3.5) {
           jiggleLand(e.rig, impact);
           this.spawnDust(e.x, e.z, impact);
@@ -552,6 +553,18 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     const isHeavyEnemy = e.spec.speed <= 1.95 || e.spec.archetype === 'boss';
     const strikeReachX = (e.spec.hasClub ? 1.82 : isHeavyEnemy ? 1.52 : 1.38) + (this.difficultyLevel >= 1 ? 0.3 : 0);
 
+    // Cowards: a badly hurt idiot runs off screaming once, then sneaks back in
+    if (!e.fled && e.spec.archetype === 'idiot' && e.aiState !== 'telegraph_pause' && e.hp < e.maxHp * 0.25 && this.enemies.filter((o) => o.alive).length >= 2 && Math.random() < 0.6) {
+      e.fled = true;
+      e.aiState = 'retreat';
+      e.stateTimer = 2.4;
+      e.aiCooldown = Math.max(e.aiCooldown, 2.6);
+      e.facing = e.x >= targetHero.x ? 1 : -1;
+      const CRIES = ['MUMMYYY!', 'NOT THE FACE!', 'I FORGOT THE GAS!', 'BRB!', 'BACHAO!'];
+      this.spawnComicPopup(e.x, 2.2, e.z, CRIES[Math.floor(Math.random() * CRIES.length)], '#FDE68A');
+    } else if (!e.fled && e.spec.archetype === 'idiot' && e.hp < e.maxHp * 0.25) {
+      e.fled = true;
+    }
     // Badly hurt cousins sometimes back off for a breather
     if (e.aiState !== 'retreat' && e.aiState !== 'telegraph_pause' && e.spec.archetype !== 'boss' && e.hp < e.maxHp * 0.3 && Math.random() < dt * 0.5) {
       e.aiState = 'retreat';
@@ -560,7 +573,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     }
 
     if (e.aiState === 'retreat') {
-      const backX = targetHero.x - e.facing * (isFastEnemy ? 3.5 : 2.8);
+      const backX = targetHero.x - e.facing * (e.fled && e.stateTimer > 0.8 ? 6.5 : isFastEnemy ? 3.5 : 2.8);
       const backZ = THREE.MathUtils.clamp(
         targetHero.z + e.orbitDir * 1.35,
         LANE_MIN_Z + 0.35,
@@ -640,9 +653,28 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     }
 
     if (hasAttackSlot && e.aiCooldown <= 0 && (e.aiState === 'approach' || e.stateTimer <= 0)) {
+      if (e.aiState !== 'approach') {
+        // Pick a side: if a mate already attacks from this side and the other side is free, go round
+        const mySide: 1 | -1 = e.x >= targetHero.x ? 1 : -1;
+        const busy = (side: number) =>
+          this.enemies.some(
+            (o) =>
+              o !== e &&
+              o.alive &&
+              (o.aiState === 'approach' || o.aiState === 'telegraph_pause' || o.action === 'windup' || o.action === 'attack') &&
+              (o.flankSide ?? (o.x >= targetHero.x ? 1 : -1)) === side
+          );
+        e.flankSide = busy(mySide) && !busy(-mySide) && e.spec.archetype !== 'boss' ? (-mySide as 1 | -1) : mySide;
+        if (e.flankSide !== mySide && Math.random() < 0.35) this.spawnComicPopup(e.x, 2.1, e.z, 'GET BEHIND HIM!', '#FCA5A5');
+      }
       e.aiState = 'approach';
-      const flankX = targetHero.x - e.facing * strikeReachX;
-      const flankZ = THREE.MathUtils.clamp(targetHero.z, LANE_MIN_Z + 0.3, LANE_MAX_Z - 0.3);
+      const side = e.flankSide ?? (e.x >= targetHero.x ? 1 : -1);
+      // walking round the hero: swing wide in depth until past him
+      const crossing = (e.x - targetHero.x) * side < 0.6;
+      const flankX = targetHero.x + side * strikeReachX;
+      const flankZ = crossing
+        ? THREE.MathUtils.clamp(targetHero.z + (e.z >= targetHero.z ? 1.3 : -1.3), LANE_MIN_Z + 0.3, LANE_MAX_Z - 0.3)
+        : THREE.MathUtils.clamp(targetHero.z, LANE_MIN_Z + 0.3, LANE_MAX_Z - 0.3);
       const adx = flankX - e.x;
       const adz = flankZ - e.z;
       const aDist = Math.hypot(adx, adz);
@@ -669,6 +701,17 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     if (e.stateTimer <= 0) {
       e.stateTimer = 1.1 + Math.random() * 1.1;
       if (Math.random() < 0.35) e.orbitDir = e.orbitDir === 1 ? -1 : 1;
+    }
+    {
+      // spread the circling gang evenly round the hero instead of bunching on one side
+      const circlers = this.enemies.filter((o) => o.alive && o.aiState === 'circle' && o.spec.archetype !== 'boss');
+      const idx = circlers.indexOf(e);
+      if (idx >= 0 && circlers.length > 1) {
+        const want = (idx / circlers.length) * Math.PI * 2;
+        let diff = want - (e.orbitAngle % (Math.PI * 2));
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        e.orbitAngle += diff * Math.min(1, dt * 0.8);
+      }
     }
     const orbitRx = 3.25 + (e.uid % 3) * 0.48;
     const orbitRz = 1.75 + (e.uid % 2) * 0.42;
