@@ -95,6 +95,8 @@ export interface HeroRuntime {
   callout: string;
   calloutSeq: number;
   heldWeapon: BrawlHeldWeapon | null;
+  /** last frame's ground motion was backwards relative to facing (view.ts) */
+  gaitBack?: boolean;
   /** idle fidget timers (poseBlend.ts) */
   fidget?: import('../poseBlend').FidgetState;
   /** walk cycle bookkeeping (view.ts) */

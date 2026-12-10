@@ -65,15 +65,19 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       const dist = Math.hypot(gdx, gdz * 1.2);
       const spd = _dt > 0 ? dist / _dt : 0;
       h.gaitSpeed = THREE.MathUtils.damp(h.gaitSpeed ?? 0, Math.min(spd, 9), 10, _dt);
-      const back = h.action === 'walk_back' ? -1 : 1;
+      const pushedBack = h.action === 'idle' && gdx * h.facing < 0;
+      h.gaitBack = pushedBack;
+      const back = h.action === 'walk_back' || pushedBack ? -1 : 1;
       const strideLen = h.action === 'sprint' ? 0.95 : 0.58;
       h.gaitPhase = ((h.gaitPhase ?? 0) + back * (dist / strideLen) * Math.PI) % (Math.PI * 200);
       h.rig.gaitPhase = h.gaitPhase;
       h.rig.gaitAmp = THREE.MathUtils.clamp(0.45 + (h.gaitSpeed ?? 0) * 0.22, 0.45, 1.25);
     }
+    // standing but being shoved along (spacing, knockback slide): take steps instead of gliding
+    const shoved = h.action === 'idle' && (h.gaitSpeed ?? 0) > 0.7 && h.y <= 0.01 && h.ridingBikeTimer <= 0;
     applyFighterPose(
       h.rig,
-      h.action,
+      shoved ? (h.gaitBack ? 'walk_back' : 'walk_fwd') : h.action,
       phase,
       this.elapsed,
       h.facing,
@@ -113,13 +117,8 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
 
     // Seated motorbike posture while hero is riding Raju's Splendor!
     if (h.ridingBikeTimer > 0) {
-      h.rig.hips.position.y = 1.04;
-      h.rig.leftHip.rotation.x = -0.82;
-      h.rig.rightHip.rotation.x = -0.82;
-      h.rig.leftKnee.rotation.x = 1.15;
-      h.rig.rightKnee.rotation.x = 1.15;
-      h.rig.leftShoulder.rotation.x = -1.18;
-      h.rig.rightShoulder.rotation.x = -1.18;
+      h.rig.bodyRoot.position.y = 0;
+      ridePose(h.rig, this.elapsed + i, 1.04);
     }
 
     // Active hero high-contrast golden ground beacon vs muted thin AI partner ring (or green REVIVE ring if downed)
@@ -217,7 +216,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     }
     applyThugPose(
       e.rig,
-      e.action,
+      e.action === 'idle' && (e.gaitSpeed ?? 0) > 0.6 && !e.onBike ? 'walk' : e.action,
       phase,
       this.elapsed,
       e.facing,
@@ -273,14 +272,8 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       e.rig.hips.scale.set(1, 1, 1);
     }
     if (e.onBike) {
-      // Seated biker posture on top of the 3D Splendor bike!
-      e.rig.hips.position.y = 1.02;
-      e.rig.leftHip.rotation.x = -0.85;
-      e.rig.rightHip.rotation.x = -0.85;
-      e.rig.leftKnee.rotation.x = 1.15;
-      e.rig.rightKnee.rotation.x = 1.15;
-      e.rig.leftShoulder.rotation.x = -1.15;
-      e.rig.rightShoulder.rotation.x = -1.15;
+      // Seated biker posture on top of the 3D Splendor bike (every joint, so no walk cycle leaks through)
+      ridePose(e.rig, this.elapsed + e.uid * 0.37, 1.02);
     }
   }
 }
@@ -652,4 +645,29 @@ export function speechAnchor(this: StreetBrawlEngine): { xPct?: number; yPct?: n
     xPct: Math.round(THREE.MathUtils.clamp((this._projVec.x * 0.5 + 0.5) * 100, 14, 86) * 10) / 10,
     yPct: Math.round(THREE.MathUtils.clamp((-this._projVec.y * 0.5 + 0.5) * 100, 22, 62) * 10) / 10,
   };
+}
+
+/** Seated on the Splendor: hands on the bars, knees out, a little engine buzz. Sets every joint. */
+function ridePose(
+  rig: {
+    hips: THREE.Object3D; torso: THREE.Object3D; headGroup: THREE.Object3D;
+    leftShoulder: THREE.Object3D; rightShoulder: THREE.Object3D; leftElbow: THREE.Object3D; rightElbow: THREE.Object3D;
+    leftHip: THREE.Object3D; rightHip: THREE.Object3D; leftKnee: THREE.Object3D; rightKnee: THREE.Object3D;
+  },
+  t: number,
+  seatY: number
+) {
+  const buzz = Math.sin(t * 42) * 0.006 + Math.sin(t * 7) * 0.01;
+  rig.hips.position.set(0, seatY + buzz, 0);
+  rig.hips.rotation.set(0, 0, 0);
+  rig.torso.rotation.set(0.3, 0, Math.sin(t * 2.3) * 0.03);
+  rig.headGroup.rotation.set(-0.18, 0, 0);
+  rig.leftShoulder.rotation.set(-1.25, 0, 0.12);
+  rig.rightShoulder.rotation.set(-1.25, 0, -0.12);
+  rig.leftElbow.rotation.set(-0.45, 0, 0);
+  rig.rightElbow.rotation.set(-0.45, 0, 0);
+  rig.leftHip.rotation.set(-0.95, 0, -0.14);
+  rig.rightHip.rotation.set(-0.95, 0, 0.14);
+  rig.leftKnee.rotation.set(1.25, 0, 0);
+  rig.rightKnee.rotation.set(1.25, 0, 0);
 }

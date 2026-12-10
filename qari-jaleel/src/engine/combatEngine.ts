@@ -13,6 +13,9 @@ import {
   SpeechBubbleState,
 } from '../types/game';
 import { ArticulatedFighterRig, applyFighterPose } from './fighterRig';
+import { blendJoints, fidget, lookAt, newFidget, turnLead, type FidgetState } from './poseBlend';
+import { applyJiggle } from './jiggle';
+const _arcLook = new THREE.Vector3();
 import { getPowerupKindForFighter, PowerupDirector, PowerupKind } from './powerupDirector';
 import { resolveFighterStyle } from '../data/roster';
 import { soundEngine } from './sound';
@@ -246,6 +249,13 @@ const MOVE_DATA: Partial<Record<CombatAction, MoveSpec>> = {
 };
 
 interface FighterRuntime {
+  /** movement polish (poseBlend.ts): smoothed turn, stride-locked gait, idle habits */
+  visualYaw?: number;
+  gaitPhase?: number;
+  gaitPX?: number;
+  gaitPZ?: number;
+  gaitSpeed?: number;
+  fidget?: FidgetState;
   side: 1 | 2;
   profile: FighterProfile;
   rig: ArticulatedFighterRig;
@@ -1936,8 +1946,8 @@ export class AkharaCombatEngine {
     this.resolveBodyPushbox();
 
     // Sync 3D fighter rigs
-    this.syncRig(this.p1);
-    this.syncRig(this.p2);
+    this.syncRig(this.p1, this.p2, clampedDt);
+    this.syncRig(this.p2, this.p1, clampedDt);
 
     // Update pooled 3D VFX particles
     this.updateParticles(dt);
@@ -1946,9 +1956,26 @@ export class AkharaCombatEngine {
     this.updateCamera(camera, clampedDt);
   }
 
-  private syncRig(f: FighterRuntime) {
+  private syncRig(f: FighterRuntime, foe: FighterRuntime, dt: number) {
     f.rig.root.position.set(f.x, f.y, f.z);
     const phase = f.actionDuration > 0 ? Math.min(1, f.actionTimer / f.actionDuration) : 0;
+    // smoothed turning (3/4 Tekken angle)
+    const targetYaw = f.facing === 1 ? Math.PI * 0.4 : -Math.PI * 0.4;
+    f.visualYaw = THREE.MathUtils.damp(f.visualYaw ?? targetYaw, targetYaw, 10, dt);
+    // stride-locked walk/run cycle from the distance actually covered
+    const act = String(f.action);
+    {
+      const gdx = f.x - (f.gaitPX ?? f.x);
+      const gdz = f.z - (f.gaitPZ ?? f.z);
+      f.gaitPX = f.x;
+      f.gaitPZ = f.z;
+      const dist = Math.hypot(gdx, gdz * 1.2);
+      f.gaitSpeed = THREE.MathUtils.damp(f.gaitSpeed ?? 0, dt > 0 ? Math.min(dist / dt, 9) : 0, 10, dt);
+      const back = act === 'walk_back' ? -1 : 1;
+      f.gaitPhase = ((f.gaitPhase ?? 0) + back * (dist / (act === 'sprint' ? 0.95 : 0.58)) * Math.PI) % (Math.PI * 200);
+      f.rig.gaitPhase = f.gaitPhase;
+      f.rig.gaitAmp = THREE.MathUtils.clamp(0.45 + (f.gaitSpeed ?? 0) * 0.22, 0.45, 1.25);
+    }
     applyFighterPose(
       f.rig,
       f.action,
@@ -1959,8 +1986,25 @@ export class AkharaCombatEngine {
       f.hitFlash,
       f.rage >= 100,
       resolveFighterStyle(f.profile),
-      f.vx
+      f.vx,
+      f.visualYaw
     );
+    if (act.startsWith('powerup')) return;
+    const r = f.rig;
+    const locomotion = act === 'walk_fwd' || act === 'walk_back' || act === 'sprint';
+    const strike = /^(lp|lp2|rp|kick|combo_finisher|sweep|axe_kick|back_elbow|throw|spinning|tornado|jump_kick|flying|dash|parry|sidestep|rage)/.test(act);
+    const rate = locomotion ? 50 : strike ? 36 : act === 'hitstun' || act === 'knockdown' ? 28 : 13;
+    blendJoints([r.bodyRoot, r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], dt, rate);
+    turnLead(r.torso, r.headGroup, targetYaw - f.visualYaw);
+    if (act === 'idle' || locomotion || act === 'block') {
+      _arcLook.set(foe.x, 1.5, foe.z);
+      lookAt(r.root, r.headGroup, f.visualYaw, _arcLook, 0.55);
+    }
+    f.fidget = f.fidget ?? newFidget();
+    fidget(f.fidget, dt, act === 'idle' && Math.abs(foe.x - f.x) > 3.5, {
+      torso: r.torso, head: r.headGroup, lSh: r.leftShoulder, rSh: r.rightShoulder, lEl: r.leftElbow, rEl: r.rightElbow,
+    });
+    if (act !== 'high_five') applyJiggle(r, dt, act === 'knockdown' && f.y > 0.15, 1, { x: f.vx, y: f.vy, z: 0 });
   }
 
   private updateParticles(dt: number) {
