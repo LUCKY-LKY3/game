@@ -149,7 +149,7 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
   };
 
   // ───────────── base mesh ─────────────
-  const seg = o.isMobile ? [96, 72] : [128, 96];
+  const seg = o.isMobile ? [72, 54] : [128, 96]; // phones: ~7.7k tris instead of 24k (head is small on screen)
   let geo: THREE.BufferGeometry = new THREE.SphereGeometry(1, seg[0], seg[1]);
   geo.deleteAttribute('normal');
   geo.deleteAttribute('uv');
@@ -448,7 +448,7 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
     if (hs === 'curly_hero') {
       // dense curls: overlapping rounded clumps over the crown, back and hairline
       const rnd = seededRng(1234);
-      const curlGeo = trackGeo(new THREE.IcosahedronGeometry(1, 2));
+      const curlGeo = trackGeo(new THREE.IcosahedronGeometry(1, o.isMobile ? 1 : 2));
       const curlMat = trackMat(
         new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: false, roughness: 0.8, metalness: 0.03, bumpMap: fibre, bumpScale: 1.5 }),
         true,

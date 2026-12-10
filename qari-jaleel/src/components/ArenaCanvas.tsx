@@ -297,7 +297,11 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl && gLevel !== 'low';
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Phones: plain PCF (soft PCF is several taps more per pixel) and the shadow map redraws every other frame
+    const cheapShadows = isTouchDevice || gLevel !== 'high';
+    renderer.shadowMap.type = cheapShadows ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    if (cheapShadows) renderer.shadowMap.autoUpdate = false;
+    let shadowFrame = 0;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -330,8 +334,10 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     const isStreetBrawl = !attractMode && isStreetBrawlMode(mode);
-    const p1Rig = createFighterRig(p1Profile, '#F59E0B', maxAniso);
-    const p2Rig = createFighterRig(p2Profile, isStreetBrawl ? '#38BDF8' : '#DC2626', maxAniso);
+    // Phones / Medium / Low build the heroes at phone detail (lighter head sculpt, curls, textures)
+    const lowDetail = isTouchDevice || gLevel !== 'high';
+    const p1Rig = createFighterRig(p1Profile, '#F59E0B', maxAniso, lowDetail);
+    const p2Rig = createFighterRig(p2Profile, isStreetBrawl ? '#38BDF8' : '#DC2626', maxAniso, lowDetail);
     scene.add(p1Rig.root);
     scene.add(p2Rig.root);
 
@@ -423,19 +429,45 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
     };
 
     let lastTickMs = 0;
+    let smoothDt = 1 / 60;
+    let refreshDt = 0;
+    let minGap = 1;
+    let gapSamples = 0;
     const tick = () => {
       if (disposed) return;
       // Battery saver: only run every other frame (about 30 fps)
-      if (!isSoftwareGl && getSettings().batterySaver) {
+      // 120 Hz phones: lock to a steady 60 (mixed 8/16 ms frames judder and double the GPU load)
+      const minFrameMs = getSettings().batterySaver ? 30 : isTouchDevice && refreshDt > 0 && refreshDt < 0.0095 ? 14 : 0;
+      if (!isSoftwareGl && minFrameMs > 0) {
         const nowMs = performance.now();
-        if (nowMs - lastTickMs < 30) {
+        if (nowMs - lastTickMs < minFrameMs) {
           frameId = requestAnimationFrame(tick);
           return;
         }
         lastTickMs = nowMs;
       }
-      const dt = Math.min(clock.getDelta(), 0.05);
+      // Smooth frame pacing: phones deliver jittery rAF gaps (15/18/14 ms...), which makes motion judder.
+      // Ease the step toward the measured gap and snap it to the display's refresh interval.
+      const rawDt = Math.min(clock.getDelta(), 0.1);
+      if (rawDt > 0.045) smoothDt = rawDt; // real hitch: take it at once (capped below), no slow catch-up
+      else smoothDt += (rawDt - smoothDt) * 0.18;
+      let dt = smoothDt;
+      if (refreshDt > 0) {
+        const k = Math.max(1, Math.round(dt / refreshDt));
+        if (Math.abs(dt - k * refreshDt) < refreshDt * 0.2) dt = k * refreshDt;
+      }
+      dt = Math.min(dt, 0.05);
+      // learn the display refresh interval from the fastest stable gaps (60/90/120 Hz)
+      // (learned once over the first ~60 frames, so the 60 fps lock below cannot fool it)
+      if (gapSamples <= 60 && rawDt > 0.004 && rawDt < 0.04) {
+        minGap = Math.min(minGap, rawDt);
+        if (++gapSamples > 30) refreshDt = minGap < 0.0095 ? 1 / 120 : minGap < 0.0125 ? 1 / 90 : 1 / 60;
+      }
       const elapsed = clock.elapsedTime;
+      if (renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
+        shadowFrame++;
+        if (shadowFrame % 2 === 0 || dt > 0.025) renderer.shadowMap.needsUpdate = true;
+      }
 
       if (engine instanceof StreetBrawlEngine) {
         engine.step(dt, p1InputRef.current, p2InputRef.current);

@@ -70,6 +70,13 @@ export function stylizeCharacter(root: THREE.Object3D) {
   const meshes: THREE.Mesh[] = [];
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
+    // Perf: tiny parts (eyes, teeth, buttons, curls) cast no shadow; nobody sees them in a 1024 map
+    if (mesh.isMesh && mesh.castShadow && mesh.geometry) {
+      const g = mesh.geometry as THREE.BufferGeometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const sc = Math.max(Math.abs(mesh.scale.x), Math.abs(mesh.scale.y), Math.abs(mesh.scale.z));
+      if ((mesh as THREE.InstancedMesh).isInstancedMesh || (g.boundingSphere && g.boundingSphere.radius * sc < 0.07)) mesh.castShadow = false;
+    }
     if (!mesh.isMesh || mesh.userData.ink || (mesh as THREE.InstancedMesh).isInstancedMesh) {
       // instanced bits (hair curls) still get cel shading, no outline
       if ((mesh as THREE.InstancedMesh).isInstancedMesh && mesh.material instanceof THREE.MeshStandardMaterial) celifyMaterial(mesh.material);
