@@ -2725,7 +2725,7 @@ function evalThreePhase(rawPhase: number) {
 const GROUNDED_ACTIONS = new Set<string>([
   'idle', 'walk_fwd', 'walk_back', 'walk', 'sprint', 'block', 'lp', 'lp2', 'rp', 'kick', 'combo_finisher', 'back_elbow',
   'throw_execute', 'sweep', 'axe_kick', 'spinning_heel_kick', 'hitstun', 'sidestep_in', 'sidestep_out', 'taunt', 'victory',
-  'clinch', 'dash_attack', 'grabbed_struggle',
+  'clinch', 'dash_attack', 'grabbed_struggle', 'throw_slam', 'throw_suplex', 'throw_weapon', 'clinch_knee',
 ]);
 
 export function applyFighterPose(
@@ -3233,20 +3233,138 @@ export function applyFighterPose(
     }
 
     case 'clinch': {
+      // Collar-and-back grab: leaning over the folded cousin, hands pressing on his back and neck
       const tug = Math.sin(time * 9) * 0.06;
-      hipsY = 0.88;
-      torsoRotX = 0.24;
+      hipsY = 0.86;
+      torsoRotX = 0.42 + tug * 0.5;
       torsoRotY = tug;
-      lShX = -1.45;
-      lShZ = 0.12;
-      lElX = -0.65;
-      rShX = -1.45;
-      rShZ = -0.12;
-      rElX = -0.65;
-      lHipX = -0.34;
-      lKneeX = 0.58;
-      rHipX = 0.3;
-      rKneeX = 0.5;
+      headRotX = 0.22;
+      headRotY = 0;
+      lShX = -1.12;
+      lShZ = 0.2;
+      lElX = -0.8;
+      rShX = -1.2;
+      rShZ = -0.2;
+      rElX = -0.7;
+      lHipX = -0.36;
+      lKneeX = 0.55;
+      rHipX = 0.34;
+      rKneeX = 0.45;
+      break;
+    }
+
+    case 'throw_slam': {
+      // BODY SLAM: squat and hoist (0-.3), press overhead (.3-.58), drive down (.58-.72), recover
+      const e = (t: number) => {
+        const c = Math.min(1, Math.max(0, t));
+        return c * c * (3 - 2 * c);
+      };
+      headRotY = 0;
+      lShZ = 0.16;
+      rShZ = -0.16;
+      if (phase < 0.3) {
+        const k = e(phase / 0.3);
+        hipsY = 0.78 + 0.14 * k;
+        torsoRotX = 0.5 - 0.42 * k;
+        lShX = rShX = -1.2 - 1.0 * k;
+        lElX = rElX = -0.95 + 0.45 * k;
+        lHipX = -0.4; rHipX = 0.3;
+        lKneeX = 0.95 - 0.5 * k; rKneeX = 0.85 - 0.45 * k;
+        headRotX = 0.2 - 0.3 * k;
+      } else if (phase < 0.58) {
+        const k = e((phase - 0.3) / 0.28);
+        hipsY = 0.92 + 0.03 * k;
+        torsoRotX = 0.08 - 0.25 * k;
+        lShX = rShX = -2.2 - 0.8 * k;
+        lElX = rElX = -0.5 + 0.35 * k;
+        lHipX = -0.3; rHipX = 0.25;
+        lKneeX = 0.45; rKneeX = 0.4;
+        headRotX = -0.1 - 0.2 * k;
+      } else if (phase < 0.72) {
+        const k = Math.min(1, (phase - 0.58) / 0.14);
+        hipsY = 0.95 - 0.22 * k;
+        torsoRotX = -0.17 + 0.95 * k;
+        lShX = rShX = -3.0 + 2.1 * k;
+        lElX = rElX = -0.15;
+        lHipX = -0.5 * k - 0.3; rHipX = 0.3 + 0.2 * k;
+        lKneeX = 0.45 + 0.5 * k; rKneeX = 0.4 + 0.5 * k;
+        headRotX = -0.3 + 0.6 * k;
+      } else {
+        const k = e((phase - 0.72) / 0.28);
+        hipsY = 0.73 + 0.17 * k;
+        torsoRotX = 0.78 - 0.6 * k;
+        lShX = rShX = -0.9;
+        lElX = rElX = -0.15 - 0.9 * k;
+        lHipX = -0.8 + 0.5 * k; rHipX = 0.5 - 0.25 * k;
+        lKneeX = 0.95 - 0.5 * k; rKneeX = 0.9 - 0.5 * k;
+        headRotX = 0.3 - 0.2 * k;
+      }
+      break;
+    }
+
+    case 'throw_suplex': {
+      // SUPLEX: wrap the waist (0-.25), arch back and heave him over (.25-.68), come back up
+      const e = (t: number) => {
+        const c = Math.min(1, Math.max(0, t));
+        return c * c * (3 - 2 * c);
+      };
+      headRotY = 0;
+      if (phase < 0.25) {
+        const k = e(phase / 0.25);
+        hipsY = 0.9 - 0.12 * k;
+        torsoRotX = 0.35 * k;
+        lShX = rShX = -1.1;
+        lShZ = 0.3; rShZ = -0.3;
+        lElX = rElX = -1.4;
+        lHipX = -0.3; rHipX = 0.3;
+        lKneeX = rKneeX = 0.45 + 0.35 * k;
+        headRotX = 0.15;
+      } else if (phase < 0.68) {
+        const k = e((phase - 0.25) / 0.43);
+        hipsY = 0.78 + 0.12 * k;
+        hipsZ = 0.12 * k;
+        torsoRotX = 0.35 - 1.45 * k;
+        lShX = rShX = -1.1 - 1.9 * k;
+        lShZ = 0.3 - 0.15 * k; rShZ = -0.3 + 0.15 * k;
+        lElX = rElX = -1.4 + 1.0 * k;
+        lHipX = -0.3 + 0.2 * k; rHipX = 0.3;
+        lKneeX = rKneeX = 0.8 - 0.3 * k;
+        headRotX = 0.15 - 0.75 * k;
+      } else {
+        const k = e((phase - 0.68) / 0.32);
+        hipsY = 0.9;
+        hipsZ = 0.12 * (1 - k);
+        torsoRotX = -1.1 + 1.25 * k;
+        lShX = rShX = -3.0 + 2.0 * k;
+        lShZ = 0.15; rShZ = -0.15;
+        lElX = rElX = -0.4 - 0.9 * k;
+        lHipX = -0.25; rHipX = 0.25;
+        lKneeX = rKneeX = 0.5;
+        headRotX = -0.6 + 0.65 * k;
+      }
+      break;
+    }
+
+    case 'throw_weapon': {
+      // Overhand throw: arm cocks back over the shoulder, whips through, follow-through
+      const e = (t: number) => {
+        const c = Math.min(1, Math.max(0, t));
+        return c * c * (3 - 2 * c);
+      };
+      const cock = e(phase / 0.35);
+      const whip = e((phase - 0.35) / 0.25);
+      hipsY = 0.9 - 0.04 * whip;
+      torsoRotX = -0.15 * cock * (1 - whip) + 0.35 * whip;
+      torsoRotY = -0.5 * cock * (1 - whip) + 0.45 * whip;
+      rShX = -0.8 - 2.1 * cock + 2.0 * whip;
+      rShZ = 0.3;
+      rElX = -1.5 * cock * (1 - whip) - 0.2;
+      lShX = -1.2;
+      lShZ = -0.2;
+      lElX = -0.5;
+      lHipX = -0.45 * whip; lKneeX = 0.4;
+      rHipX = 0.35; rKneeX = 0.35 + 0.2 * whip;
+      headRotY = 0;
       break;
     }
 

@@ -16,6 +16,8 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     if (e.removed) continue;
 
     e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
+    // being lifted and thrown: grapple.ts owns his position until he lands
+    if (e.slam && !e.slam.landed) continue;
 
     // Attack warning: a red "!" pops over any enemy who starts winding up a strike
     if (e.alive && e.action === 'windup') {

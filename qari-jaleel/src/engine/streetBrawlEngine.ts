@@ -9,7 +9,7 @@ import { ArticulatedFighterRig } from './fighterRig';
 import { getPowerupKindForFighter, PowerupDirector } from './powerupDirector';
 import { StreetStageHandle } from './streetStage';
 import { soundEngine } from './sound';
-import { HeroRuntime, EnemyRuntime, ProjectileRuntime, Particle, PopupRuntime } from './street/types';
+import { HeroRuntime, EnemyRuntime, ProjectileRuntime, Particle, PopupRuntime, ThrownWeapon } from './street/types';
 import { STREET_ZONES, PARTICLE_POOL_SIZE } from './street/data';
 import { buildHeroWeaponProps, createOverheadBadgeTexture } from './street/props';
 import * as enemyAI from './street/enemyAI';
@@ -28,6 +28,7 @@ import * as challenges from './street/challenges';
 import * as bossDrama from './street/bossDrama';
 import * as practice from './street/practice';
 import * as gags from './street/gags';
+import * as grapple from './street/grapple';
 import * as signatures from './street/signatures';
 import { DAILY_INFO, DailyMod } from './street/daily';
 
@@ -52,6 +53,11 @@ export class StreetBrawlEngine {
   performDodgeSidestep = heroControl.performDodgeSidestep;
   startClinch = heroControl.startClinch;
   hurlClinchedEnemy = heroControl.hurlClinchedEnemy;
+  startSlam = grapple.startSlam;
+  stepSlams = grapple.stepSlams;
+  tossHeldWeapon = grapple.tossHeldWeapon;
+  stepThrownWeapons = grapple.stepThrownWeapons;
+  clearThrownWeapons = grapple.clearThrownWeapons;
   releaseClinch = heroControl.releaseClinch;
   throwHeldProp = heroControl.throwHeldProp;
   triggerJumpGroundSlamImpact = heroControl.triggerJumpGroundSlamImpact;
@@ -269,6 +275,7 @@ export class StreetBrawlEngine {
 
   // Pooled 3D Projectiles (flying chappals, thrown stools, thrown coconuts)
   projectiles: ProjectileRuntime[] = [];
+  thrownWeapons: ThrownWeapon[] = [];
   projGeos: THREE.BufferGeometry[] = [];
   projMats: THREE.Material[] = [];
 
@@ -668,6 +675,7 @@ export class StreetBrawlEngine {
   }
 
   public restartMatch() {
+    this.clearThrownWeapons();
     this.clearEnemies();
     this.resetGags();
     this.stage.resetProps();
@@ -1128,12 +1136,14 @@ export class StreetBrawlEngine {
 
     // Step flying projectiles (Chappal slippers, thrown stools & coconuts)
     this.updateProjectiles(dt);
+    this.stepThrownWeapons(dt);
 
     // Step passing 3D Yellow-and-Green Auto-Rickshaw hazard
     this.updateAutoRickshaw(dt);
 
     // Step all village cousins / thugs / bikers / chappal chacha / boss
     this.updateEnemies(dt);
+    this.stepSlams(dt);
 
     // Check zone wave progression, Endless Mohalla waves & Double Dragon GO >> unlock
     this.updateZoneProgression();

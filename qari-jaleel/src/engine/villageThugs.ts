@@ -13,6 +13,7 @@ export type ThugAction =
   | 'attack'
   | 'hitstun'
   | 'clinched'
+  | 'slammed'
   | 'bowled'
   | 'knockdown'
   | 'ko'
@@ -1562,13 +1563,34 @@ export function applyThugPose(
   } else if (action === 'clinched') {
     // Hunched over in a headlock/collar grab, flailing helplessly!
     const flail = Math.sin(time * 22);
-    rig.hips.position.y = 0.84;
-    rig.torso.rotation.x = 0.52;
-    rig.headGroup.rotation.x = 0.35;
-    rig.leftShoulder.rotation.set(-1.35 + flail * 0.35, 0, -0.55);
-    rig.rightShoulder.rotation.set(-1.35 - flail * 0.35, 0, 0.55);
-    rig.leftHip.rotation.x = -0.22;
-    rig.rightHip.rotation.x = 0.22;
+    rig.hips.position.y = 0.8;
+    rig.hips.position.z = -0.08;
+    rig.torso.rotation.x = 0.95;
+    rig.headGroup.rotation.x = 0.25;
+    rig.headGroup.rotation.z = flail * 0.12;
+    // arms grabbing at the hero's waist
+    rig.leftShoulder.rotation.set(-1.0 + flail * 0.3, 0, -0.35);
+    rig.rightShoulder.rotation.set(-1.0 - flail * 0.3, 0, 0.35);
+    rig.leftElbow.rotation.x = -0.7;
+    rig.rightElbow.rotation.x = -0.7;
+    rig.leftHip.rotation.x = -0.35;
+    rig.rightHip.rotation.x = 0.05;
+    rig.leftKnee.rotation.x = 0.35;
+    rig.rightKnee.rotation.x = 0.25;
+  } else if (action === 'slammed') {
+    // Lifted and thrown: body stiff as a plank, arms and legs flapping in panic
+    const flap = Math.sin(time * 26);
+    rig.hips.position.y = 0.92;
+    rig.torso.rotation.x = -0.1;
+    rig.headGroup.rotation.x = -0.35;
+    rig.leftShoulder.rotation.set(-2.6 + flap * 0.45, 0, -0.9);
+    rig.rightShoulder.rotation.set(-2.6 - flap * 0.45, 0, 0.9);
+    rig.leftElbow.rotation.x = -0.3;
+    rig.rightElbow.rotation.x = -0.3;
+    rig.leftHip.rotation.x = 0.25 + flap * 0.35;
+    rig.rightHip.rotation.x = 0.25 - flap * 0.35;
+    rig.leftKnee.rotation.x = 0.5;
+    rig.rightKnee.rotation.x = 0.5;
   } else if (action === 'bowled') {
     // Hurled across the village street spinning like a human bowling ball!
     rig.hips.position.y = 0.92;

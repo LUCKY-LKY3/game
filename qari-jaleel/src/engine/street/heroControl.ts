@@ -196,7 +196,7 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
     } else {
       hero.clinchTimer -= dt;
       // Keep clinched cousin locked directly in front of hero
-      target.x = hero.x + hero.facing * 0.82;
+      target.x = hero.x + hero.facing * 0.68;
       target.z = hero.z;
       target.y = 0;
       target.vx = 0;
@@ -213,9 +213,9 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
             hero.actionTime = 0;
             hero.actionDuration = 0;
           } else if (hero.clinchKnees >= 3) {
-            // Classic Double Dragon 3-hit Knee-to-Shoulder-Throw automatic combo finisher!
-            const throwDir: 1 | -1 = inp.left ? -1 : inp.right ? 1 : hero.facing;
-            this.hurlClinchedEnemy(hero, target, throwDir);
+            // 3 knees chain straight into a body slam (or a suplex if holding back)
+            const back = (inp.left && hero.facing === 1) || (inp.right && hero.facing === -1);
+            this.startSlam(hero, target, back);
           } else {
             hero.action = 'clinch';
             hero.actionTime = 0;
@@ -225,15 +225,21 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
         return;
       }
 
-      // Left/Right + HOOK (or Grab/Throw) hurls the cousin across the lane like a bowling ball!
+      // HEAVY / GRAB: body slam in front, or with back held a suplex over the shoulder
       if (wantRp || wantThrow) {
+        const back = (inp.left && hero.facing === 1) || (inp.right && hero.facing === -1);
+        this.startSlam(hero, target, back);
+        return;
+      }
+      // KICK boots him away rolling like a bowling ball into his mates
+      if (wantKick) {
         const throwDir: 1 | -1 = inp.left ? -1 : inp.right ? 1 : hero.facing;
         this.hurlClinchedEnemy(hero, target, throwDir);
         return;
       }
 
       // JAB delivers rapid clinch knee strikes (3rd knee chains automatically into Shoulder Throw!)
-      if (wantLp || wantKick) {
+      if (wantLp) {
         hero.clinchKnees += 1;
         hero.action = 'clinch_knee';
         hero.actionTime = 0;
@@ -477,6 +483,12 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
   }
 
   // Hurl throwable plastic stool or coconut on any attack button!
+  // GRAB while holding a lathi or chair: throw it spinning at the nearest cousin
+  if (wantThrow && hero.heldWeapon && (hero.heldWeapon.kind === 'lathi' || hero.heldWeapon.kind === 'chair')) {
+    hero.isSprinting = false;
+    this.tossHeldWeapon(hero);
+    return;
+  }
   if (hero.heldWeapon?.throwable && (wantLp || wantRp || wantThrow)) {
     hero.isSprinting = false;
     this.throwHeldProp(hero);
@@ -745,8 +757,7 @@ export function executeHeroCombatInput(this: StreetBrawlEngine,
     const holdingBack = (inp.left && hero.facing === 1) || (inp.right && hero.facing === -1);
     // Back + HEAVY next to a stunned cousin: hurl him over your shoulder
     if (closeStunned && holdingBack) {
-      const dir: 1 | -1 = inp.left ? -1 : 1;
-      this.hurlClinchedEnemy(hero, closeStunned, dir);
+      this.startSlam(hero, closeStunned, true);
       return;
     }
     // Down + HEAVY over a floored cousin: ground stomp
@@ -820,6 +831,10 @@ export function executeHeroCombatInput(this: StreetBrawlEngine,
     return;
   }
   if (kind === 'throw') {
+    if (hero.heldWeapon && (hero.heldWeapon.kind === 'lathi' || hero.heldWeapon.kind === 'chair')) {
+      this.tossHeldWeapon(hero);
+      return;
+    }
     // Dizzy FINISH! Takedown check on GRAB too!
     const dizzyTarget = this.enemies.find(
       (e) =>

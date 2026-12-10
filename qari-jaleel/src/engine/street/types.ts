@@ -155,6 +155,8 @@ export interface EnemyRuntime {
   bowlingOwnerIdx: 0 | 1;
   bowlingHitUids: Set<number>;
   wallBounced: boolean;
+  /** scripted grapple throw in progress (grapple.ts) */
+  slam?: { hero: 0 | 1; t: number; dur: number; dir: 1 | -1; back: boolean; landed: boolean; cx: number; cy: number };
   /** walk cycle bookkeeping (view.ts) */
   gaitPhase?: number;
   gaitPX?: number;
@@ -237,4 +239,20 @@ export interface Particle {
 
 export interface PopupRuntime extends ComicPopupItem {
   life: number;
+}
+
+/** A lathi or chair thrown by a hero (grapple.ts) */
+export interface ThrownWeapon {
+  mesh: THREE.Object3D;
+  kind: 'lathi' | 'chair';
+  owner: 0 | 1;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  life: number;
+  hit: boolean;
 }
