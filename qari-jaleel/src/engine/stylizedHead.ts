@@ -518,6 +518,7 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
   // ───────────── moustache ─────────────
   if (spec.mustacheStyle !== 'none') {
     const mm = trackMat(new THREE.MeshStandardMaterial({ color: beardCol.clone().lerp(new THREE.Color('#5a4a3e'), 0.2), roughness: 0.9, bumpMap: fibre, bumpScale: 1 }), true, 0.1);
+    mm.userData.noInk = true; // no comic outline round the moustache
     const pt = (ax: number, ay: number, lift: number) => {
       const dz = Math.sqrt(Math.max(0.02, 1 - ax * ax - ay * ay));
       sculpt(ax, ay, dz, surf);

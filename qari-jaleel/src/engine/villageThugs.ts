@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { chappalFoot, fabricTexture, fistGroup, hashString, headGeometry, limbGeometry, makeFistGeos, makeFootGeos, ribbonGeometry, torsoGeometry } from './thugParts';
 import { applyWarmRimHighlight } from './fighterRig';
 import { mergeStatic } from './mergeStatic';
+import { stylizeCharacter } from './toon';
 
 export type ThugArchetype = 'idiot' | 'thug' | 'ranged' | 'biker' | 'boss';
 
@@ -1258,6 +1259,7 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
     mergeStatic(j, keep, (g) => void trackGeo(g));
     keep.add(j);
   }
+  stylizeCharacter(root);
 
   const dispose = () => {
     geometries.forEach((g) => g.dispose());

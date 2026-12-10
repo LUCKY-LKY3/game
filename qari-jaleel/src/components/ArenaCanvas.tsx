@@ -1,6 +1,7 @@
 import { getSettings } from '../utils/settings';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { setToonOutlines } from '../engine/toon';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   Difficulty,
@@ -276,6 +277,8 @@ export const ArenaCanvas = forwardRef<ArenaCanvasHandle, ArenaCanvasProps>(funct
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
     const weakPhone = (window.matchMedia?.('(pointer: coarse)').matches ?? false) && (mem <= 3 || (navigator.hardwareConcurrency ?? 8) <= 4);
     const gLevel: 'low' | 'medium' | 'high' = gSetting === 'auto' ? (weakPhone ? 'medium' : 'high') : gSetting;
+    // Comic ink outlines cost extra draw calls: off on Low graphics and battery saver
+    setToonOutlines(gLevel !== 'low' && !getSettings().batterySaver);
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 

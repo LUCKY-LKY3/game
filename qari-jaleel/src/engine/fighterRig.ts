@@ -8,6 +8,7 @@ import {
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
 import { mergeStatic } from './mergeStatic';
+import { stylizeCharacter } from './toon';
 import { getBossBodySpec } from '../data/arcadeBosses';
 
 export interface CharacterBodySpec {
@@ -624,8 +625,9 @@ function createSculptedTorsoGeometry(
     new THREE.Vector2((0.244 + bPos * 0.8 + bNeg * 0.3) * (0.95 + (1 - waistTrim) * 0.2), 0.17), // obliques/lats
     new THREE.Vector2((0.296 + bPos * 0.3 + bNeg * 0.14) * shoulderMass, 0.34), // ribcage / lower chest
     new THREE.Vector2((0.324 + bPos * 0.1 + bNeg * 0.1) * shoulderMass, 0.46),  // broad upper chest & delts
-    new THREE.Vector2((0.292 + bPos * 0.08) * shoulderMass, 0.545),             // shoulder slope
-    new THREE.Vector2(0.142, 0.585),                                             // collar rim
+    new THREE.Vector2((0.288 + bPos * 0.08) * shoulderMass, 0.535),             // shoulder slope
+    new THREE.Vector2(0.15 + 0.06 * shoulderMass, 0.572),                        // trapezius slope up to the neck
+    new THREE.Vector2(0.142, 0.592),                                             // collar rim
   ];
   const smoothPts = new THREE.SplineCurve(pts).getPoints(34);
   const geo = new THREE.LatheGeometry(smoothPts, 72);
@@ -637,7 +639,7 @@ function createSculptedTorsoGeometry(
 
     // Broad V-taper athletic width across chest/shoulders, flatter front-to-back depth
     const upperFactor = THREE.MathUtils.clamp((y - 0.05) / 0.46, 0, 1);
-    const widthBoost = THREE.MathUtils.lerp(1.04, 1.14 * shoulderMass, upperFactor);
+    const widthBoost = THREE.MathUtils.lerp(1.04, 1.12 + (shoulderMass - 1) * 0.12, upperFactor);
     x *= widthBoost;
     z *= 0.76 + bPos * 0.68;
 
@@ -2257,7 +2259,8 @@ export function createFighterRig(
     const kneeCrease = new THREE.Mesh(kneeCreaseGeo, pantsMat);
     kneeCrease.rotation.set(Math.PI / 2 - 0.14, 0, 0);
     kneeCrease.position.set(0, -0.025, -0.006);
-    knee.add(kneeCrease);
+    // (crease ring dropped: with ink outlines it read as a robot joint)
+    void kneeCrease;
 
     // Bare anatomical lower calf / ankle core beneath rolled cuffs or split dhoti hem
     if (lowerOutfitStyle === 'rolled_trousers' || lowerOutfitStyle === 'split_dhoti') {
@@ -2534,6 +2537,7 @@ export function createFighterRig(
       keep.add(j);
     }
   }
+  stylizeCharacter(root);
 
   return {
     root,
