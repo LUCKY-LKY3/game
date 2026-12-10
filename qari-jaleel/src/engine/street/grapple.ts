@@ -132,7 +132,7 @@ function landSlam(this: StreetBrawlEngine, e: EnemyRuntime, hero: HeroRuntime, b
   e.x = THREE.MathUtils.clamp(e.x, this.lockedMinX - 0.5, this.lockedMaxX + 0.5);
   e.z = THREE.MathUtils.clamp(e.z, LANE_MIN_Z + 0.2, LANE_MAX_Z - 0.2);
   // the impact
-  this.damageEnemy(e, hero, back ? 32 : 30, true, s.dir * (back ? -0.6 : 0.6), 1.6, back ? 'SUPLEX!' : 'BODY SLAM!');
+  this.damageEnemy(e, hero, s.team ? 46 : back ? 32 : 30, true, s.dir * (back ? -0.6 : 0.6), 1.6, s.team ? 'DOUBLE TEAM SLAM!' : back ? 'SUPLEX!' : 'BODY SLAM!');
   if (e.alive) {
     e.action = 'knockdown';
     e.actionTime = 0;
@@ -147,6 +147,26 @@ function landSlam(this: StreetBrawlEngine, e: EnemyRuntime, hero: HeroRuntime, b
   soundEngine.playHit(true, 1);
   triggerHaptic(90);
   this.score += 150;
+  // slammed into the scenery: the prop breaks and he takes extra
+  for (const sp of this.stage.smashProps) {
+    if (sp.broken || Math.hypot(sp.x - e.x, (sp.z - e.z) * 1.2) > 1.7) continue;
+    this.smashPropFx(sp, 3, s.dir);
+    const label = sp.kind === 'pillar' ? 'PILLAR SLAM!' : sp.kind === 'charpoy' ? 'THROUGH THE CHARPOY!' : sp.kind === 'pump' ? 'PUMP SLAM!' : 'STALL SLAM!';
+    if (e.alive) this.damageEnemy(e, hero, 14, true, 0, 1.2, label);
+    if (e.alive) {
+      e.action = 'knockdown';
+      e.actionTime = 0;
+      e.actionDuration = 1.3;
+    }
+    this.score += 200;
+    break;
+  }
+  // into the path of the passing auto-rickshaw
+  const r = this.stage.rickshaw;
+  if (r.active && Math.abs(r.x - e.x) < 2.2 && Math.abs(r.z - e.z) < 1.2 && e.alive) {
+    this.damageEnemy(e, hero, 30, true, r.dir * 4.5, 5.5, 'RICKSHAW SPECIAL!');
+    this.score += 300;
+  }
   // shockwave knocks over anyone standing close
   for (const o of this.enemies) {
     if (o === e || !o.alive || o.slam) continue;
@@ -253,4 +273,83 @@ export function stepThrownWeapons(this: StreetBrawlEngine, dt: number) {
 export function clearThrownWeapons(this: StreetBrawlEngine) {
   for (const t of this.thrownWeapons) this.scene.remove(t.mesh);
   this.thrownWeapons.length = 0;
+}
+
+/** SWAP while holding a cousin: the partner runs in, works him over from the other side, then a slam */
+export function startTeamUp(this: StreetBrawlEngine, hero: HeroRuntime, partner: HeroRuntime) {
+  const target = this.enemies.find((e) => e.uid === hero.clinchTargetUid && e.alive);
+  if (!target || partner.hp <= 0 || this.teamUp) return false;
+  this.teamUp = { hero: hero.index, partner: partner.index, uid: target.uid, t: 0, step: 0 };
+  hero.clinchTimer = 3;
+  partner.invulnTimer = Math.max(partner.invulnTimer, 1.8);
+  partner.isSprinting = false;
+  hero.invulnTimer = Math.max(hero.invulnTimer, 1.8);
+  this.spawnComicPopup(hero.x, 2.5, hero.z, 'DOUBLE TEAM!', '#38BDF8');
+  soundEngine.playWhoosh(1.1);
+  return true;
+}
+
+export function stepTeamUp(this: StreetBrawlEngine, dt: number) {
+  const tu = this.teamUp;
+  if (!tu) return;
+  const hero = this.heroes[tu.hero];
+  const partner = this.heroes[tu.partner];
+  const target = this.enemies.find((e) => e.uid === tu.uid);
+  if (!target || !target.alive || hero.clinchTargetUid !== tu.uid || partner.hp <= 0 || hero.hp <= 0) {
+    this.teamUp = null;
+    return;
+  }
+  tu.t += dt;
+  // partner dashes round to the far side of the held cousin
+  const px = target.x + hero.facing * 0.72;
+  const k = Math.min(1, dt * 14);
+  partner.x = THREE.MathUtils.lerp(partner.x, px, k);
+  partner.z = THREE.MathUtils.lerp(partner.z, target.z, k);
+  partner.y = 0;
+  partner.vx = partner.vz = 0;
+  partner.facing = hero.facing === 1 ? -1 : 1;
+  if (partner.actionDuration > 0) {
+    partner.actionTime += dt;
+    if (partner.actionTime >= partner.actionDuration) {
+      partner.action = 'idle';
+      partner.actionTime = 0;
+      partner.actionDuration = 0;
+    }
+  } else if (tu.t < 0.2) {
+    partner.action = 'sprint';
+  }
+  const beats: [number, 'lp' | 'lp2' | 'combo_finisher', number][] = [
+    [0.22, 'lp', 9],
+    [0.48, 'lp2', 9],
+    [0.8, 'combo_finisher', 13],
+  ];
+  if (tu.step < beats.length && tu.t >= beats[tu.step][0]) {
+    const [, move, dmg] = beats[tu.step];
+    partner.action = move;
+    partner.actionTime = 0;
+    partner.actionDuration = move === 'combo_finisher' ? 0.36 : 0.24;
+    soundEngine.playHit(move === 'combo_finisher', 0);
+    this.damageEnemy(target, partner, dmg, false, 0, 0, move === 'combo_finisher' ? 'DHISHUM!' : undefined);
+    if (target.alive) {
+      target.action = 'clinched';
+      target.vx = target.vy = 0;
+      target.y = 0;
+    }
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.14);
+    tu.step++;
+  }
+  if (tu.t >= 1.12) {
+    this.teamUp = null;
+    if (target.alive) {
+      this.startSlam(hero, target, false);
+      if (target.slam) target.slam.team = true;
+      partner.action = 'victory';
+      partner.actionTime = 0;
+      partner.actionDuration = 0.8;
+      if (hero.index === this.activeHeroIndex) this.addStyle('throw', 'teamslam');
+    } else {
+      this.releaseClinch(hero);
+    }
+  }
 }

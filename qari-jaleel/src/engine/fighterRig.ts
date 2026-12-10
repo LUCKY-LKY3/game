@@ -132,6 +132,10 @@ export interface KurtaFlapState {
 }
 
 export interface ArticulatedFighterRig {
+  /** walk/run cycle driven by real ground speed (street view.ts); radians */
+  gaitPhase?: number;
+  /** stride size 0.4..1.3 from speed */
+  gaitAmp?: number;
   root: THREE.Group;
   bodyRoot: THREE.Group;
   bodyBaseScale: THREE.Vector3;
@@ -3065,40 +3069,48 @@ export function applyFighterPose(
     case 'walk_fwd':
     case 'walk_back': {
       const dir = action === 'walk_fwd' ? 1 : -1;
-      const stride = Math.sin(time * 11.5 * dir);
-      // Bounce body per step, lean torso forward into movement, opposite-phase arm & leg swing
-      hipsY = 0.91 + Math.abs(stride) * 0.056;
-      hipsRotY = stride * 0.14;
-      hipsRotZ = stride * 0.045;
-      torsoRotX = dir === 1 ? 0.22 : -0.04;
-      torsoRotY = -stride * 0.18;
-      headRotX = dir === 1 ? -0.12 : 0.04;
-      headRotY = 0.16 + stride * 0.06;
-      lHipX = stride * 0.62;
-      lKneeX = Math.max(0.14, -stride * 0.6 + 0.38);
-      rHipX = -stride * 0.62;
-      rKneeX = Math.max(0.14, stride * 0.6 + 0.38);
-      // Opposite-phase arm pump!
-      lShX = -0.86 - stride * 0.52;
+      // Stride-locked cycle (phase advances with distance covered); the swing knee lifts the foot,
+      // the stance leg stays long, foot grounding below keeps the planted sole on the floor
+      const ph = rig.gaitPhase ?? time * 11.5 * dir;
+      const amp = rig.gaitAmp ?? 1;
+      const stride = Math.sin(ph);
+      const c = Math.cos(ph);
+      hipsY = 0.91;
+      hipsRotY = stride * 0.14 * amp;
+      hipsRotZ = c * 0.04 * amp;
+      torsoRotX = dir === 1 ? 0.14 + 0.06 * amp : -0.04;
+      torsoRotY = -stride * 0.18 * amp;
+      headRotX = dir === 1 ? -0.1 : 0.04;
+      headRotY = 0.16 + stride * 0.05;
+      headRotZ = -c * 0.03 * amp;
+      lHipX = stride * 0.56 * amp;
+      rHipX = -stride * 0.56 * amp;
+      lKneeX = 0.12 + Math.max(0, -c) * 0.9 * amp;
+      rKneeX = 0.12 + Math.max(0, c) * 0.9 * amp;
+      // Opposite-phase arm pump, elbows flex on the back swing
+      lShX = -0.86 - stride * 0.5 * amp;
       lShZ = -0.25;
-      lElX = -1.28 + Math.max(0, stride) * 0.28;
-      rShX = -0.86 + stride * 0.52;
+      lElX = -1.2 - Math.max(0, -stride) * 0.3 * amp;
+      rShX = -0.86 + stride * 0.5 * amp;
       rShZ = 0.25;
-      rElX = -1.28 + Math.max(0, -stride) * 0.28;
+      rElX = -1.2 - Math.max(0, stride) * 0.3 * amp;
       break;
     }
 
     case 'sprint': {
-      const stride = Math.sin(time * 19);
-      hipsY = 0.86 + Math.abs(stride) * 0.07;
+      const ph = rig.gaitPhase ?? time * 19;
+      const stride = Math.sin(ph);
+      const c = Math.cos(ph);
+      hipsY = 0.88;
       hipsRotY = stride * 0.16;
       torsoRotX = 0.36;
-      torsoRotY = stride * 0.16;
+      torsoRotY = -stride * 0.18;
       headRotX = -0.22;
-      lHipX = stride * 0.92;
-      lKneeX = Math.max(0.2, -stride * 0.85 + 0.55);
-      rHipX = -stride * 0.92;
-      rKneeX = Math.max(0.2, stride * 0.85 + 0.55);
+      // running: big knee drive on the swing leg, heel kicks up behind
+      lHipX = stride * 0.9;
+      rHipX = -stride * 0.9;
+      lKneeX = 0.25 + Math.max(0, -c) * 1.35 + Math.max(0, stride) * 0.5;
+      rKneeX = 0.25 + Math.max(0, c) * 1.35 + Math.max(0, -stride) * 0.5;
       lShX = -0.75 - stride * 0.72;
       lShZ = -0.26;
       lElX = -1.45;

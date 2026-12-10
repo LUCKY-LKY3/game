@@ -53,6 +53,21 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     }
     h.rig.root.position.set(h.x, h.y, h.z);
     const phase = h.actionDuration > 0 ? Math.min(1, h.actionTime / h.actionDuration) : 0;
+    {
+      // stride-locked walk/run: the cycle advances with the distance actually covered
+      const gdx = h.x - (h.gaitPX ?? h.x);
+      const gdz = h.z - (h.gaitPZ ?? h.z);
+      h.gaitPX = h.x;
+      h.gaitPZ = h.z;
+      const dist = Math.hypot(gdx, gdz * 1.2);
+      const spd = _dt > 0 ? dist / _dt : 0;
+      h.gaitSpeed = THREE.MathUtils.damp(h.gaitSpeed ?? 0, Math.min(spd, 9), 10, _dt);
+      const back = h.action === 'walk_back' ? -1 : 1;
+      const strideLen = h.action === 'sprint' ? 0.95 : 0.58;
+      h.gaitPhase = ((h.gaitPhase ?? 0) + back * (dist / strideLen) * Math.PI) % (Math.PI * 200);
+      h.rig.gaitPhase = h.gaitPhase;
+      h.rig.gaitAmp = THREE.MathUtils.clamp(0.45 + (h.gaitSpeed ?? 0) * 0.22, 0.45, 1.25);
+    }
     applyFighterPose(
       h.rig,
       h.action,

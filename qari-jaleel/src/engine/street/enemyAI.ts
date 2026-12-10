@@ -16,6 +16,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
     if (e.removed) continue;
 
     e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
+    this.checkDisarm(e);
     // being lifted and thrown: grapple.ts owns his position until he lands
     if (e.slam && !e.slam.landed) continue;
 
@@ -124,12 +125,14 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
       if (e.z <= LANE_MIN_Z + 0.12 && e.vz < -0.6) {
         bounced = true;
         bounceVz = 3.6;
+        if (e.bowlingActive) sceneryBonus(this, e, 'SHUTTER SPLAT!');
       }
       // Zone X wall bounce (bowling throws & heavy launches)
       if ((e.x <= this.lockedMinX - 0.6 && e.vx < -2.4) || (e.x >= this.lockedMaxX + 0.6 && e.vx > 2.4)) {
         bounced = true;
         bounceVx = -Math.sign(e.vx) * 4.2;
         bounceVz = e.z < -0.5 ? 1.8 : -1.2;
+        if (e.bowlingActive) sceneryBonus(this, e, 'WALL SPLAT!');
       }
       // Wooden Charpoys along back edge
       if (!bounced) {
@@ -138,6 +141,11 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
           if (ch.broken) continue;
           if (Math.abs(e.x - ch.x) <= 1.15 && Math.abs(e.z - ch.z) <= 0.88) {
             this.stage.triggerCharpoyBounce(ch);
+            if (e.bowlingActive) {
+              const sp = this.stage.smashProps.find((p) => p.ref === ch);
+              if (sp) this.smashPropFx(sp, 2, e.vx >= 0 ? 1 : -1);
+              sceneryBonus(this, e, 'CHARPOY CRASH!');
+            }
             bounced = true;
             bounceVx = -Math.sign(e.vx || 1) * 3.0;
             bounceVz = 3.8;
@@ -158,6 +166,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
             bounceVx = -Math.sign(e.vx || 1) * 4.2;
             bounceVz = Math.sign(e.z - pillar.z || 1) * 2.4;
             this.spawnComicPopup(pillar.x, 2.2, pillar.z, 'PILLAR BOUNCE!', '#FACC15');
+            if (e.bowlingActive) sceneryBonus(this, e, '');
             break;
           }
         }
@@ -331,7 +340,8 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
         }
       } else if (e.action === 'attack') {
         if (e.spec.archetype !== 'ranged' && !e.hasHitThisSwing && e.actionTime >= 0.08 && e.actionTime <= 0.22) {
-          this.checkEnemyAttackHit(e);
+          if (e.grabAttempt) this.tryEnemyGrab(e);
+          else this.checkEnemyAttackHit(e);
         }
         if (e.actionTime >= e.actionDuration) {
           e.action = 'idle';
@@ -644,6 +654,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
                   : isFastEnemy
                     ? 0.34
                     : 0.4) * [1.1, 0.85, 0.72][this.difficultyLevel];
+            this.decideDirtyMove(e);
             e.aiState = 'circle';
           }
         } else {
@@ -695,6 +706,9 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
       }
       continue;
     }
+
+    // Unarmed cousins grab a lathi lying nearby
+    if (this.seekWeapon(e, dt)) continue;
 
     // Default: smoothly circle & strafe around the player at comfortable range, never walking straight in a line
     e.aiState = 'circle';
@@ -783,7 +797,7 @@ export function updateEnemies(this: StreetBrawlEngine, dt: number) {
 }
 
 export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
-  const reachX = (e.spec.hasClub ? 2.15 : 1.68) + [0, 0.2, 0.3][this.difficultyLevel];
+  const reachX = (e.spec.hasClub ? 2.15 : e.armed ? 2.05 : 1.68) + [0, 0.2, 0.3][this.difficultyLevel];
   const reachZ = 0.78;
 
   for (let h = 0; h < 2; h++) {
@@ -814,7 +828,7 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
     const dz = Math.abs(hero.z - e.z);
     if (dx >= -0.3 && dx <= reachX && dz <= reachZ) {
       e.hasHitThisSwing = true;
-      const blocked = hero.action === 'block';
+      const blocked = hero.action === 'block' && !e.unblockable;
       const isPerfectParry = blocked && this.elapsed - hero.blockStartElapsed <= 0.24;
 
       if (isPerfectParry) {
@@ -845,7 +859,8 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
 
       const armored = hero.superArmorTimer > 0;
       const ironLungi = this.hasBoon('iron_lungi');
-      const baseDmg = ironLungi && !blocked ? Math.round(e.spec.damage * 0.85) : e.spec.damage;
+      const dirtyMul = (e.armed ? 1.4 : 1) * (e.unblockable ? 1.3 : 1);
+      const baseDmg = Math.round((ironLungi && !blocked ? e.spec.damage * 0.85 : e.spec.damage) * dirtyMul);
       const dmg = blocked
         ? Math.max(2, Math.round(e.spec.damage * 0.25))
         : armored
@@ -869,7 +884,7 @@ export function checkEnemyAttackHit(this: StreetBrawlEngine, e: EnemyRuntime) {
           this.releaseClinch(hero);
           soundEngine.playHit(e.spec.archetype === 'boss');
           const resistKnockdown = ironLungi && Math.random() < 0.3;
-          const knockDown = e.spec.archetype === 'boss' && !resistKnockdown;
+          const knockDown = (e.spec.archetype === 'boss' || !!e.unblockable) && !resistKnockdown;
           hero.rig.hitKind = [0, 1, 3][Math.floor(Math.random() * 3)];
           jiggleHit(hero.rig, Math.sign(hero.x - e.x || e.facing), knockDown ? 1.5 : 0.8, hero.rig.hitKind);
           hero.action = knockDown ? 'knockdown' : 'hitstun';
@@ -1170,4 +1185,15 @@ export function reviveCousin(this: StreetBrawlEngine, body: { key: string; x: nu
 /** Brown dust puff where a cousin hits the ground */
 export function spawnDust(this: StreetBrawlEngine, x: number, z: number, impact: number) {
   this.spawnParticles(x, 0.15, z, Math.min(14, Math.round(impact * 1.6)), Math.min(4.2, impact * 0.5));
+}
+
+/** Extra pain for a cousin thrown into the scenery */
+function sceneryBonus(engine: StreetBrawlEngine, e: EnemyRuntime, label: string) {
+  const owner = engine.heroes[e.bowlingOwnerIdx] ?? null;
+  const vx = e.vx;
+  engine.damageEnemy(e, owner, 14, true, vx * 0.2, 3.2, label || undefined);
+  engine.score += 120;
+  engine.shakeIntensity = Math.max(engine.shakeIntensity, 0.3);
+  engine.hitstopTimer = Math.max(engine.hitstopTimer, 0.06);
+  soundEngine.playWoodWhack();
 }

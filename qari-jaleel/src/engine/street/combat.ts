@@ -807,6 +807,7 @@ export function releaseRearGrab(this: StreetBrawlEngine) {
     this.grabEscapeProgress = 0;
     this.grabHoldTimer = 0;
     this.grabGlobalCooldown = 8.5;
+    this.grabSlamMode = false;
   }
 }
 

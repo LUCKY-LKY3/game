@@ -95,6 +95,11 @@ export interface HeroRuntime {
   callout: string;
   calloutSeq: number;
   heldWeapon: BrawlHeldWeapon | null;
+  /** walk cycle bookkeeping (view.ts) */
+  gaitPhase?: number;
+  gaitPX?: number;
+  gaitPZ?: number;
+  gaitSpeed?: number;
   /** modifier on the current heavy: forward+heavy launcher, down+heavy ground stomp */
   heavyMod?: 'launch' | 'stomp';
   /** seconds left in which jump attacks can juggle a launched cousin */
@@ -156,7 +161,13 @@ export interface EnemyRuntime {
   bowlingHitUids: Set<number>;
   wallBounced: boolean;
   /** scripted grapple throw in progress (grapple.ts) */
-  slam?: { hero: 0 | 1; t: number; dur: number; dir: 1 | -1; back: boolean; landed: boolean; cx: number; cy: number };
+  slam?: { hero: 0 | 1; t: number; dur: number; dir: 1 | -1; back: boolean; landed: boolean; cx: number; cy: number; team?: boolean };
+  /** this wind-up cannot be blocked (dirty.ts) */
+  unblockable?: boolean;
+  /** this wind-up is a grab that beats guard (dirty.ts) */
+  grabAttempt?: boolean;
+  /** picked up a lathi from the street (dirty.ts) */
+  armed?: { kind: 'lathi'; mesh: THREE.Object3D };
   /** walk cycle bookkeeping (view.ts) */
   gaitPhase?: number;
   gaitPX?: number;

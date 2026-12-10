@@ -243,6 +243,8 @@ const TOUCH_MOVES: { name: string; how: string; color: string; brawlOnly?: boole
   { name: 'Grab, knee, throw', how: 'GRAB near a cousin, then ATTACK x3 (knees end in a slam)', color: '#C084FC', brawlOnly: true },
   { name: 'Body slam / suplex', how: 'While grabbing: HEAVY or GRAB = slam, hold back = suplex, KICK = bowl him', color: '#C084FC', brawlOnly: true },
   { name: 'Throw your weapon', how: 'Holding a lathi or chair: GRAB', color: '#F59E0B', brawlOnly: true },
+  { name: 'Double team', how: 'While grabbing: tap SWAP, your partner joins in', color: '#38BDF8', brawlOnly: true },
+  { name: 'Purple GRAB! / red UNBLOCKABLE!', how: 'Can not be guarded: dodge. If grabbed, mash ATTACK', color: '#EF4444', brawlOnly: true },
   { name: 'Finish a dizzy cousin', how: 'GRAB him', color: '#FDE047', brawlOnly: true },
   { name: 'Character power move', how: 'POWER (when full)', color: '#F59E0B' },
   { name: 'Swap hero / rescue', how: 'SWAP, hold = assist', color: '#38BDF8', brawlOnly: true },

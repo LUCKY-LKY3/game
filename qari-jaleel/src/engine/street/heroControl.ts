@@ -164,9 +164,15 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
       hero.actionTime += dt;
       hero.vx = 0;
       hero.vz = 0;
-      grabber.x = hero.x - hero.facing * 0.68;
+      if (this.grabSlamMode) {
+        // front bear hug: he holds you from the front
+        grabber.x = hero.x + hero.facing * 0.62;
+        grabber.facing = hero.facing === 1 ? -1 : 1;
+      } else {
+        grabber.x = hero.x - hero.facing * 0.68;
+        grabber.facing = hero.facing;
+      }
       grabber.z = hero.z;
-      grabber.facing = hero.facing;
       if (wantLp || wantRp || wantKick) {
         this.grabEscapeProgress = Math.min(1, this.grabEscapeProgress + 0.34);
         this.spawnParticles(hero.x, 1.15, hero.z, 5, 2.2);
@@ -174,14 +180,20 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
       }
       if (this.grabEscapeProgress >= 1 || this.grabHoldTimer <= 0) {
         const escaped = this.grabEscapeProgress >= 1;
+        const slamMode = this.grabSlamMode;
+        this.grabSlamMode = false;
         this.releaseRearGrab();
+        if (!escaped && slamMode) {
+          this.enemySlamsHero(hero, grabber);
+          return;
+        }
         hero.action = 'idle';
         hero.actionTime = 0;
         hero.actionDuration = 0;
         hero.invulnTimer = 0.45;
         if (escaped) {
           soundEngine.playHit(true);
-          this.damageEnemy(grabber, hero, 14, true, -hero.facing * 3.4, 2.6, 'BREAK FREE!');
+          this.damageEnemy(grabber, hero, 14, true, (slamMode ? hero.facing : -hero.facing) * 3.4, 2.6, 'BREAK FREE!');
         }
       }
       return;
@@ -189,6 +201,10 @@ export function updateHeroWithInput(this: StreetBrawlEngine, hero: HeroRuntime, 
   }
 
   // ── ACTIVE CLINCH / HEADLOCK STATE (3-HIT KNEE -> SHOULDER THROW COMBO!) ──
+  if (hero.clinchTargetUid !== null && this.teamUp && this.teamUp.hero === hero.index) {
+    hero.action = 'clinch';
+    return;
+  }
   if (hero.clinchTargetUid !== null) {
     const target = this.enemies.find((e) => e.uid === hero.clinchTargetUid && e.alive);
     if (!target || hero.action === 'hitstun' || hero.action === 'knockdown') {

@@ -29,6 +29,7 @@ import * as bossDrama from './street/bossDrama';
 import * as practice from './street/practice';
 import * as gags from './street/gags';
 import * as grapple from './street/grapple';
+import * as dirty from './street/dirty';
 import * as signatures from './street/signatures';
 import { DAILY_INFO, DailyMod } from './street/daily';
 
@@ -58,6 +59,13 @@ export class StreetBrawlEngine {
   tossHeldWeapon = grapple.tossHeldWeapon;
   stepThrownWeapons = grapple.stepThrownWeapons;
   clearThrownWeapons = grapple.clearThrownWeapons;
+  startTeamUp = grapple.startTeamUp;
+  stepTeamUp = grapple.stepTeamUp;
+  decideDirtyMove = dirty.decideDirtyMove;
+  tryEnemyGrab = dirty.tryEnemyGrab;
+  enemySlamsHero = dirty.enemySlamsHero;
+  seekWeapon = dirty.seekWeapon;
+  checkDisarm = dirty.checkDisarm;
   releaseClinch = heroControl.releaseClinch;
   throwHeldProp = heroControl.throwHeldProp;
   triggerJumpGroundSlamImpact = heroControl.triggerJumpGroundSlamImpact;
@@ -276,6 +284,10 @@ export class StreetBrawlEngine {
   // Pooled 3D Projectiles (flying chappals, thrown stools, thrown coconuts)
   projectiles: ProjectileRuntime[] = [];
   thrownWeapons: ThrownWeapon[] = [];
+  /** partner double-team on a held cousin (grapple.ts) */
+  teamUp: { hero: 0 | 1; partner: 0 | 1; uid: number; t: number; step: number } | null = null;
+  /** the current enemy grab is a front grab that ends in a slam (dirty.ts) */
+  grabSlamMode = false;
   projGeos: THREE.BufferGeometry[] = [];
   projMats: THREE.Material[] = [];
 
@@ -676,6 +688,8 @@ export class StreetBrawlEngine {
 
   public restartMatch() {
     this.clearThrownWeapons();
+    this.teamUp = null;
+    this.grabSlamMode = false;
     this.clearEnemies();
     this.resetGags();
     this.stage.resetProps();
@@ -1065,6 +1079,8 @@ export class StreetBrawlEngine {
       p1Input.switchPressed = false;
       if (this.grabbedByEnemyUid !== null && partner.hp > 0) {
         this.triggerPartnerRescueDropkick(active, partner);
+      } else if (active.clinchTargetUid !== null && partner.hp > 0 && this.startTeamUp(active, partner)) {
+        // double team on the held cousin
       } else {
         this.performHeroSwitch(false);
       }
@@ -1114,8 +1130,9 @@ export class StreetBrawlEngine {
     }
 
     this.updateHeroWithInput(active, p1Input, dt);
-    this.updatePartnerHeroAI(partner, active, dt);
-    this.enforceHeroSeparation(active, partner, dt);
+    if (this.teamUp) this.stepTeamUp(dt);
+    else this.updatePartnerHeroAI(partner, active, dt);
+    if (!this.teamUp) this.enforceHeroSeparation(active, partner, dt);
     this.updatePartnerRevive(active, partner, p1Input, dt);
 
     // Update idling Raju Splendor motorbike countdown (8s window to mount!)
