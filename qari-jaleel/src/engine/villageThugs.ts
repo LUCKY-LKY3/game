@@ -82,6 +82,10 @@ export interface VillageThugRig {
   dizzyEyesGroup: THREE.Group;
   /** where the last hit landed: 0 head (snap left), 1 body, 2 legs, 3 head (snap right) */
   hitKind: number;
+  /** last hit came from behind (lurch forward) */
+  hitBack?: boolean;
+  /** 0.65..1.6 size of the last hit reaction */
+  hitPower?: number;
   bossRageAura?: THREE.Group;
   bikeGroup?: THREE.Group;
   bikeWheels?: THREE.Mesh[];
@@ -1521,9 +1525,23 @@ export function applyThugPose(
   } else if (action === 'hitstun') {
     const p = Math.min(1, phase);
     // Snappy reaction then smooth recovery; shape depends on where the hit landed
-    const recoil = p < 0.25 ? 1 - Math.pow(1 - p / 0.25, 3) : Math.cos(((p - 0.25) / 0.75) * Math.PI * 0.5);
-    // stagger: two quick steps backward while recovering
-    const step = Math.sin(p * Math.PI * 2) * (1 - p);
+    const pw = rig.hitPower ?? 1;
+    const recoil = (p < 0.2 ? 1 - Math.pow(1 - p / 0.2, 3) : Math.cos(((p - 0.2) / 0.8) * Math.PI * 0.5)) * pw;
+    // stagger: quick steps (back, or forward if hit from behind) while recovering; bigger hits stagger more
+    const step = Math.sin(p * Math.PI * 2) * (1 - p) * (0.8 + 0.4 * pw) * (rig.hitBack ? -1 : 1);
+    if (rig.hitBack) {
+      // shoved from behind: lurches forward, arms fly back, head whips
+      rig.hips.position.z = 0.1 * recoil;
+      rig.hips.position.y = 0.92 - 0.05 * recoil;
+      rig.torso.rotation.x = 0.6 * recoil;
+      rig.headGroup.rotation.x = -0.35 * recoil;
+      rig.leftShoulder.rotation.set(0.7 * recoil, 0, -0.5 * recoil);
+      rig.rightShoulder.rotation.set(0.7 * recoil, 0, 0.5 * recoil);
+      rig.leftHip.rotation.x = 0.35 * step;
+      rig.rightHip.rotation.x = -0.35 * step;
+      rig.leftKnee.rotation.x = 0.25 + Math.abs(step) * 0.4;
+      rig.rightKnee.rotation.x = 0.25 + Math.abs(step) * 0.3;
+    } else {
     rig.leftHip.rotation.x = 0.35 * step;
     rig.rightHip.rotation.x = -0.35 * step;
     rig.leftKnee.rotation.x = 0.25 + Math.max(0, step) * 0.4;
@@ -1559,6 +1577,7 @@ export function applyThugPose(
       rig.headGroup.rotation.z = side * 0.25 * recoil;
       rig.leftShoulder.rotation.set(-0.75, 0, -0.78 * recoil);
       rig.rightShoulder.rotation.set(-0.75, 0, 0.78 * recoil);
+    }
     }
   } else if (action === 'clinched') {
     // Hunched over in a headlock/collar grab, flailing helplessly!

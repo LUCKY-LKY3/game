@@ -462,6 +462,9 @@ export function damageEnemy(this: StreetBrawlEngine,
   const act = attacker ? String(attacker.action) : '';
   const hitKind = /sweep|axe/.test(act) ? 2 : /kick|knee|finisher/.test(act) ? 1 : act === 'rp' ? 3 : act === 'lp2' ? 3 : 0;
   e.rig.hitKind = hitKind === 0 && Math.random() < 0.35 ? 1 : hitKind;
+  // hit from behind lurches him forward; bigger hits throw the reaction further
+  e.rig.hitBack = !!attacker && (attacker.x - e.x) * e.facing < -0.1;
+  e.rig.hitPower = THREE.MathUtils.clamp(0.65 + damage / 30 + (heavy ? 0.25 : 0), 0.65, 1.6);
   if (e.spec.archetype !== 'boss' || heavy) {
     const pushSign = attacker ? Math.sign(e.x - attacker.x || attacker.facing) : 1;
     const pw = (heavy ? 1.0 : 0.55) + Math.min(0.5, damage * 0.02) + (launchVy >= 3.2 ? 0.4 : 0);

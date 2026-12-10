@@ -2,6 +2,9 @@
 import { applyJiggle } from '../jiggle';
 import { getSettings } from '../../utils/settings';
 import * as THREE from 'three';
+import { blendJoints, fidget, lookAt, newFidget, turnLead } from '../poseBlend';
+import { HERO_MOVES } from './data';
+const _lookV = new THREE.Vector3();
 const _slamV = new THREE.Vector3();
 import { BrawlTargetEnemyHud, HudSnapshot } from '../../types/game';
 import { FIGHTING_STYLES } from '../../data/roster';
@@ -47,7 +50,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     // more toward camera so faces read; solo celebrations face the camera almost fully
     const solo = h.action === 'high_five' && h.rig.celebrateKind > 1;
     const targetYaw = (h.facing === 1 ? 1 : -1) * Math.PI * (solo ? 0.08 : 0.3);
-    h.visualYaw = THREE.MathUtils.damp(h.visualYaw, targetYaw, 14, _dt);
+    h.visualYaw = THREE.MathUtils.damp(h.visualYaw, targetYaw, 10, _dt);
     if (h.landingSquashTimer > 0) {
       h.landingSquashTimer = Math.max(0, h.landingSquashTimer - _dt);
     }
@@ -83,6 +86,27 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       h.vy,
       h.landingSquashTimer / 0.18
     );
+    if (h.ridingBikeTimer <= 0 && !String(h.action).startsWith('powerup')) {
+      // movement polish: ease between poses, lead turns with head and chest, track the nearest cousin, idle habits
+      const r = h.rig;
+      const act = String(h.action);
+      // walking/running cycles need a fast follow or the lag would make the feet slide again
+      const rate = act === 'walk_fwd' || act === 'walk_back' || act === 'sprint' ? 50 : HERO_MOVES[h.action] || act.startsWith('throw') || act === 'parry' || act.startsWith('sidestep') ? 36 : act === 'hitstun' || act === 'knockdown' ? 28 : 13;
+      blendJoints([r.bodyRoot, r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], _dt, rate);
+      turnLead(r.torso, r.headGroup, targetYaw - h.visualYaw);
+      const calm = act === 'idle' || act === 'walk_fwd' || act === 'walk_back' || act === 'block';
+      if (calm) {
+        const near = this.findNearestLivingEnemy(h.x, h.z);
+        if (near && Math.abs(near.x - h.x) < 7) {
+          _lookV.set(near.x, 1.5, near.z);
+          lookAt(r.root, r.headGroup, h.visualYaw, _lookV, 0.55);
+        }
+      }
+      h.fidget = h.fidget ?? newFidget();
+      fidget(h.fidget, _dt, act === 'idle' && this.enemies.every((o) => !o.alive || Math.abs(o.x - h.x) > 3), {
+        torso: r.torso, head: r.headGroup, lSh: r.leftShoulder, rSh: r.rightShoulder, lEl: r.leftElbow, rEl: r.rightElbow,
+      });
+    }
     if (h.ridingBikeTimer <= 0 && h.action !== 'high_five' && !String(h.action).startsWith('powerup')) {
       applyJiggle(h.rig, _dt, h.action === 'thrown' || (h.action === 'knockdown' && h.y > 0.15), 1, { x: h.vx, y: h.vy, z: 0 });
     }
@@ -171,7 +195,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     const e = this.enemies[i];
     if (e.removed) continue;
     const targetYaw = e.facing === 1 ? Math.PI * 0.32 : -Math.PI * 0.32;
-    e.visualYaw = THREE.MathUtils.damp(e.visualYaw, targetYaw, 12, _dt);
+    e.visualYaw = THREE.MathUtils.damp(e.visualYaw, targetYaw, 9, _dt);
     const hugged = this.hugVictimUid === e.uid;
     if (hugged) e.rig.root.position.set(this.hugPos.x, this.hugPos.y, this.hugPos.z);
     else e.rig.root.position.set(e.x, e.y, e.z);
@@ -203,6 +227,18 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       e.phase2Rage,
       e.visualYaw
     );
+    if (!hugged && !e.onBike && !(e.slam && !e.slam.landed)) {
+      const r = e.rig;
+      const a = e.action;
+      const rate = a === 'walk' ? 50 : a === 'attack' || a === 'windup' ? 30 : a === 'hitstun' || a === 'knockdown' || a === 'slammed' || a === 'bowled' ? 26 : 12;
+      blendJoints([r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], _dt, rate);
+      turnLead(r.torso, r.headGroup, targetYaw - e.visualYaw);
+      if (e.alive && (a === 'idle' || a === 'walk')) {
+        const t = this.getActiveHero();
+        _lookV.set(t.x, 1.5, t.z);
+        lookAt(r.root, r.headGroup, e.visualYaw, _lookV, 0.5);
+      }
+    }
     if (!hugged && !e.onBike && e.alive) {
       applyJiggle(e.rig, _dt, (e.action === 'knockdown' || e.action === 'ko') && e.y > 0.12, e.spec.archetype === 'boss' ? 0.6 : 1, { x: e.vx, y: e.vy, z: e.vz });
     }

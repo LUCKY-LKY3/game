@@ -95,6 +95,8 @@ export interface HeroRuntime {
   callout: string;
   calloutSeq: number;
   heldWeapon: BrawlHeldWeapon | null;
+  /** idle fidget timers (poseBlend.ts) */
+  fidget?: import('../poseBlend').FidgetState;
   /** walk cycle bookkeeping (view.ts) */
   gaitPhase?: number;
   gaitPX?: number;
