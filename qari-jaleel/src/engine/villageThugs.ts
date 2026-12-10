@@ -58,6 +58,10 @@ export interface VillageThugSpec {
 }
 
 export interface VillageThugRig {
+  /** walk cycle driven by real ground speed (set by the engine each frame); phase in radians */
+  gaitPhase?: number;
+  /** 0..1.2 stride size from speed */
+  gaitAmp?: number;
   root: THREE.Group;
   hips: THREE.Group;
   torso: THREE.Group;
@@ -1431,20 +1435,38 @@ export function applyThugPose(
       rig.rightElbow.rotation.x = -1.6 - bob * 0.05;
     }
   } else if (action === 'walk') {
-    const stride = Math.sin(time * (isIdiot ? 12.2 : 8.6));
-    const hop = Math.abs(Math.sin(time * (isIdiot ? 12.2 : 8.6)));
-    rig.hips.position.y = 0.92 + hop * (isIdiot ? 0.085 : 0.05);
-    rig.torso.rotation.x = isIdiot ? 0.18 : 0.12;
-    rig.torso.rotation.z = stride * (isIdiot ? 0.12 : 0.05);
-    rig.headGroup.rotation.z = -stride * (isIdiot ? 0.18 : 0.06);
-    rig.headGroup.rotation.x = -0.06;
-    rig.leftHip.rotation.x = stride * 0.68;
-    rig.rightHip.rotation.x = -stride * 0.68;
-    rig.leftKnee.rotation.x = Math.max(0.1, -stride * 0.54 + 0.25);
-    rig.rightKnee.rotation.x = Math.max(0.1, stride * 0.54 + 0.25);
-    // Opposite-phase arm swing
-    rig.leftShoulder.rotation.x = isIdiot ? -0.95 - stride * 0.62 : -0.55 - stride * 0.55;
-    rig.rightShoulder.rotation.x = isIdiot ? -0.95 + stride * 0.62 : -0.55 + stride * 0.55;
+    // Stride-locked walk: the cycle advances with distance actually covered (no skating), the
+    // stance foot stays planted (hips drop as the legs spread), the swing knee lifts the foot.
+    const ph = rig.gaitPhase ?? time * (isIdiot ? 11 : 8.4);
+    const amp = rig.gaitAmp ?? 1;
+    const s = Math.sin(ph);
+    const c = Math.cos(ph);
+    const hipSwing = (isIdiot ? 0.6 : 0.5) * amp;
+    const legL = 0.82;
+    rig.leftHip.rotation.x = s * hipSwing;
+    rig.rightHip.rotation.x = -s * hipSwing;
+    // swing leg (moving forward) bends its knee to clear the ground; stance leg stays nearly straight
+    rig.leftKnee.rotation.x = 0.08 + Math.max(0, -c) * 0.85 * amp;
+    rig.rightKnee.rotation.x = 0.08 + Math.max(0, c) * 0.85 * amp;
+    // keep the planted foot on the ground: hips sink as the legs open, rise as they pass
+    const drop = (legL * (1 - Math.cos(s * hipSwing))) * 0.72 + 0.008 * amp;
+    rig.hips.position.y = 0.92 - drop + (isIdiot ? Math.abs(c) * 0.02 * amp : 0);
+    rig.hips.rotation.y = s * 0.12 * amp;
+    rig.hips.rotation.z = c * 0.035 * amp;
+    rig.torso.rotation.x = (isIdiot ? 0.16 : 0.1) + 0.03 * amp;
+    rig.torso.rotation.y = -s * 0.16 * amp;
+    rig.torso.rotation.z = -c * (isIdiot ? 0.06 : 0.025) * amp;
+    rig.headGroup.rotation.y = s * 0.1 * amp;
+    rig.headGroup.rotation.z = c * (isIdiot ? 0.08 : 0.03) * amp;
+    rig.headGroup.rotation.x = -0.08;
+    // arms swing against the legs, elbows soft
+    const armSwing = (isIdiot ? 0.7 : 0.5) * amp;
+    rig.leftShoulder.rotation.x = (isIdiot ? -0.35 : -0.15) - s * armSwing;
+    rig.rightShoulder.rotation.x = (isIdiot ? -0.35 : -0.15) + s * armSwing;
+    rig.leftShoulder.rotation.z = -0.12;
+    rig.rightShoulder.rotation.z = 0.12;
+    rig.leftElbow.rotation.x = -0.35 - Math.max(0, -s) * 0.35 * amp;
+    rig.rightElbow.rotation.x = -0.35 - Math.max(0, s) * 0.35 * amp;
   } else if (action === 'windup') {
     // Clear telegraphed arcade anticipation windup so player can read & dodge/parry!
     const t = Math.min(1, phase);

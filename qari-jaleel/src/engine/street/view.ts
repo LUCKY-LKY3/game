@@ -160,6 +160,21 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     if (hugged) e.rig.root.position.set(this.hugPos.x, this.hugPos.y, this.hugPos.z);
     else e.rig.root.position.set(e.x, e.y, e.z);
     const phase = e.actionDuration > 0 ? Math.min(1, e.actionTime / e.actionDuration) : 0;
+    // Walk cycle from real ground speed: phase advances with distance, backwards when backing off
+    {
+      const gdx = e.x - (e.gaitPX ?? e.x);
+      const gdz = e.z - (e.gaitPZ ?? e.z);
+      e.gaitPX = e.x;
+      e.gaitPZ = e.z;
+      const dist = Math.hypot(gdx, gdz * 1.2);
+      const spd = _dt > 0 ? dist / _dt : 0;
+      e.gaitSpeed = THREE.MathUtils.damp(e.gaitSpeed ?? 0, Math.min(spd, 6), 10, _dt);
+      const back = gdx * e.facing < -Math.abs(gdz) * 0.5 ? -1 : 1;
+      const strideLen = e.spec.archetype === 'boss' ? 0.62 : 0.5;
+      e.gaitPhase = ((e.gaitPhase ?? 0) + back * (dist / strideLen) * Math.PI) % (Math.PI * 200);
+      e.rig.gaitPhase = e.gaitPhase;
+      e.rig.gaitAmp = THREE.MathUtils.clamp(0.35 + (e.gaitSpeed ?? 0) * 0.28, 0.35, 1.15);
+    }
     applyThugPose(
       e.rig,
       e.action,

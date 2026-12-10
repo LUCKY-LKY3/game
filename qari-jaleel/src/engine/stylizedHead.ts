@@ -171,7 +171,8 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
   const skin = new THREE.Color(o.skinHex);
   const hairCol = new THREE.Color(hairHex);
   const beardCol = new THREE.Color(spec.beardColor);
-  const stubbleCol = skin.clone().lerp(new THREE.Color('#1c1815'), 0.82); // dark grey-brown shadow, not orange
+  // comic five-o'clock shadow: a cool grey tint with a crisp edge (a smooth brown fade read as dirt)
+  const stubbleCol = skin.clone().lerp(new THREE.Color('#2e3138'), 0.62);
   const lipCol = skin.clone().lerp(new THREE.Color('#9b4a3c'), 0.5);
   const warm = skin.clone().lerp(new THREE.Color('#b8553f'), 0.35);
   const shade = skin.clone().multiplyScalar(0.72);
@@ -233,8 +234,8 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
     c.lerp(lipCol, 0.9 * (gauss(ax, dy, 0, -0.29, 0.14, 0.03) + gauss(ax, dy, 0, -0.38, 0.12, 0.035)) * front);
     c.lerp(shade, 0.7 * gauss(ax, dy, 0, -0.335, 0.15, 0.012) * front); // mouth line
     const grain = noise3(px * 70, py * 70, pz * 70);
-    const sm = stubbleMask(dx, dy, dz) * stubbleAmt * (0.78 + 0.34 * grain);
-    c.lerp(stubbleCol, clamp(sm, 0, 0.85));
+    const sm = sstep(0.3, 0.45, stubbleMask(dx, dy, dz)) * stubbleAmt * (0.82 + 0.2 * grain);
+    c.lerp(stubbleCol, clamp(sm, 0, 0.5));
     const hm = hairMask(dx, dy, dz);
     hairM[i] = hm;
     if (hm > 0.01) c.lerp(hairCol, hm);
@@ -314,9 +315,11 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
       0.1
     );
 
+  const nrmA = geo.attributes.normal as THREE.BufferAttribute;
   // ───────────── beard ─────────────
   if (beardStyle !== 'none' && beardStyle !== 'stubble') {
-    const thick = fullBeard ? 0.02 : beardStyle === 'boxed' ? 0.016 : 0.011;
+    // thicker, clumpy volume so the beard reads as hair, not paint
+    const thick = fullBeard ? 0.034 : beardStyle === 'boxed' ? 0.027 : 0.019;
     const silver = new THREE.Color(spec.hairHighlightColor || '#cfcac4');
     beardCol.lerp(new THREE.Color('#4a3f38'), 0.22);
     const g = makeShell(
@@ -327,7 +330,7 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
         if (beardStyle === 'full_salt_pepper') {
           const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
           const k = noise3(px * 14 + 3, py * 26, pz * 14);
-          col.lerp(silver, clamp((k - 0.3) * 2.0, 0, 0.9));
+          col.lerp(silver, clamp(0.45 + (k - 0.3) * 1.4, 0, 0.95));
           col.lerp(silver, 0.45 * sstep(-0.45, -0.8, dirs[i * 3 + 1])); // greyer toward the chin
         } else {
           const k = noise3(pos.getX(i) * 22, pos.getY(i) * 40, pos.getZ(i) * 22);
@@ -335,19 +338,36 @@ export function buildStylizedHead(o: StylizedHeadOptions): THREE.Group {
         }
         return col;
       },
-      fullBeard || beardStyle === 'boxed'
-        ? (i, p) => {
-            const dx = dirs[i * 3], dy = dirs[i * 3 + 1], dz = dirs[i * 3 + 2];
-            const chin = Math.exp(-((dx / 0.5) ** 2)) * sstep(-0.42, -0.75, dy) * sstep(0.1, 0.6, dz);
-            const len = fullBeard ? 0.055 : 0.03;
-            p.y -= len * chin;
-            p.z += 0.012 * chin;
-          }
-        : undefined
+      (i, p) => {
+        const dx = dirs[i * 3], dy = dirs[i * 3 + 1], dz = dirs[i * 3 + 2];
+        const px0 = pos.getX(i), py0 = pos.getY(i), pz0 = pos.getZ(i);
+        const w = sstep(0.2, 0.8, beardM[i]);
+        // hair clumps: lumpy surface with downward-pointing tufts
+        const clump = noise3(px0 * 34 + 7, py0 * 18, pz0 * 34);
+        const nx = nrmA.getX(i), ny = nrmA.getY(i), nz2 = nrmA.getZ(i);
+        p.x += nx * thick * (clump - 0.5) * 0.9 * w;
+        p.y += ny * thick * (clump - 0.5) * 0.9 * w - thick * 0.35 * clump * w;
+        p.z += nz2 * thick * (clump - 0.5) * 0.9 * w;
+        if (fullBeard || beardStyle === 'boxed') {
+          const chin = Math.exp(-((dx / 0.5) ** 2)) * sstep(-0.42, -0.75, dy) * sstep(0.1, 0.6, dz);
+          const len = fullBeard ? 0.07 : 0.04;
+          p.y -= len * chin * (0.75 + 0.5 * clump);
+          p.z += 0.016 * chin;
+        }
+      }
     );
     if (g) {
-      const mesh = new THREE.Mesh(trackGeo(g), fibreMat());
-      mesh.castShadow = true;
+      // opaque with a crisp cut-out edge (alpha test) instead of a see-through smudge
+      const bm = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: '#ffffff', vertexColors: true, roughness: 0.92, metalness: 0.02, bumpMap: fibre, bumpScale: beardStyle === 'full_salt_pepper' ? 1.2 : 2.4, alphaTest: 0.5,
+        }),
+        true,
+        0.12
+      );
+      bm.userData.noInk = true; // ink round the cut-out edge looked scribbly
+      const mesh = new THREE.Mesh(trackGeo(g), bm);
+      mesh.castShadow = false; // self-shadowing the lumpy shell made speckles
       group.add(mesh);
     }
   }

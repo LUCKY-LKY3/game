@@ -8,6 +8,7 @@ import {
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
 import { mergeStatic } from './mergeStatic';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stylizeCharacter } from './toon';
 import { getBossBodySpec } from '../data/arcadeBosses';
 
@@ -693,6 +694,7 @@ function createSculptedTorsoGeometry(
       f += 0.0055 * Math.sin(th * 7 + y * 20) * sm(0.24, 0.38, y) * (1 - sm(0.46, 0.53, y));
       f += 0.0035 * Math.sin(th * 12 - y * 14) * sm(0.28, 0.48, y) * (z > 0 ? 1 : 0.35);
       f += 0.003 * Math.sin(th * 16) * sm(0.15, 0.0, y); // vertical drape near the hem
+      f *= 1.6; // deeper, cartoon-readable folds
       x += (x / r) * f;
       z += (z / r) * f;
     }
@@ -773,6 +775,44 @@ function createForearmGeometry(shoulderMass = 1.0): THREE.BufferGeometry {
 }
 
 /** Sculpted individual-leg thigh tailored to each non-skirt lower outfit style */
+/**
+ * Cartoon cloth folds on trouser legs: stacked bunching rings above the ankle and behind the knee
+ * on the calf; diagonal pull folds from the crotch and a soft knee crease on the thigh.
+ */
+function addTrouserFolds(geo: THREE.BufferGeometry, part: 'thigh' | 'calf'): THREE.BufferGeometry {
+  const pos = geo.attributes.position;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const h = Math.max(0.01, bb.max.y - bb.min.y);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 0.01) continue;
+    const th = Math.atan2(x, z);
+    const v = (y - bb.min.y) / h; // 0 bottom .. 1 top
+    let f = 0;
+    if (part === 'calf') {
+      // stacked bunching just above the hem, strongest at the front
+      const ank = Math.max(0, 1 - v / 0.38);
+      f += 0.0075 * Math.sin(v * 52 + Math.sin(th * 2) * 1.4) * ank * (0.6 + 0.4 * Math.cos(th));
+      // creases behind the knee (back = -z)
+      const kneeBack = Math.max(0, (v - 0.72) / 0.28) * Math.max(0, -Math.cos(th));
+      f += 0.006 * Math.sin(th * 5 + v * 20) * kneeBack;
+    } else {
+      // diagonal pull folds from the crotch (inner side) and a soft crease at the knee front
+      const top = Math.max(0, (v - 0.55) / 0.45);
+      f += 0.0065 * Math.sin(th * 3 + v * 16) * top;
+      const knee = Math.max(0, 1 - v / 0.22) * Math.max(0, Math.cos(th));
+      f += 0.005 * Math.sin(v * 46) * knee;
+    }
+    pos.setXYZ(i, x * (1 + f / r), y, z * (1 + f / r));
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createStyledThighGeometry(style: LowerOutfitStyle): THREE.BufferGeometry {
   if (style === 'pathani_salwar') {
     // Tapered Pathani Salwar: relaxed athletic upper thigh with subtle drape folds tapering to knee
@@ -1579,7 +1619,7 @@ export function createFighterRig(
   torso.add(collarBackRim);
   shirtParts.push(collarBackRim);
 
-  const collarGeo = trackGeo(new THREE.BoxGeometry(0.118, 0.072, 0.026));
+  const collarGeo = trackGeo(new RoundedBoxGeometry(0.12, 0.074, 0.02, 2, 0.008));
   const leftCollar = new THREE.Mesh(collarGeo, vestMat);
   leftCollar.position.set(-0.092, 0.542, 0.15 + bellyFrontPad * 0.12);
   leftCollar.rotation.set(0.32, -0.48, -0.38);
@@ -2021,11 +2061,12 @@ export function createFighterRig(
     new THREE.TorusGeometry(0.105 * (0.94 + bodySpec.shoulderMass * 0.08), 0.022, 10, 22)
   );
   const forearmGeo = trackGeo(createForearmGeometry(bodySpec.shoulderMass));
-  const palmBlockGeo = trackGeo(new THREE.BoxGeometry(0.092, 0.098, 0.056));
-  const knuckleBridgeGeo = trackGeo(new THREE.BoxGeometry(0.096, 0.032, 0.058));
-  const fingerBlockGeo = trackGeo(new THREE.BoxGeometry(0.021, 0.048, 0.032));
-  const thumbBaseGeo = trackGeo(new THREE.BoxGeometry(0.026, 0.044, 0.028));
-  const thumbTipGeo = trackGeo(new THREE.BoxGeometry(0.023, 0.036, 0.025));
+  // Rounded, chunky cartoon fist (soft bevels instead of hard boxes)
+  const palmBlockGeo = trackGeo(new RoundedBoxGeometry(0.096, 0.1, 0.06, 3, 0.022));
+  const knuckleBridgeGeo = trackGeo(new RoundedBoxGeometry(0.1, 0.036, 0.062, 3, 0.016));
+  const fingerBlockGeo = trackGeo(new THREE.CapsuleGeometry(0.0125, 0.026, 4, 8));
+  const thumbBaseGeo = trackGeo(new THREE.CapsuleGeometry(0.0145, 0.02, 4, 8));
+  const thumbTipGeo = trackGeo(new THREE.CapsuleGeometry(0.0125, 0.016, 4, 8));
 
   const limbRadial = bodySpec.limbScale / bodySpec.widthScale;
   const deltoidSocketGeo = trackGeo(new THREE.SphereGeometry(0.112 * (0.94 + bodySpec.shoulderMass * 0.08), 12, 10));
@@ -2113,6 +2154,7 @@ export function createFighterRig(
     // Sculpted articulated martial arts fist (beveled palm + 4 curled finger blocks + separate articulated thumb)
     const fistGroup = new THREE.Group();
     fistGroup.position.y = -0.34;
+    fistGroup.scale.setScalar(1.12); // slightly oversized cartoon fists read better at game distance
 
     const palm = new THREE.Mesh(palmBlockGeo, skinMat);
     palm.position.set(0, 0.004, -0.004);
@@ -2151,7 +2193,7 @@ export function createFighterRig(
 
     // Subtle cloth knuckle wrap over back of hand
     const handStrap = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.102, 0.042, 0.068)),
+      trackGeo(new RoundedBoxGeometry(0.104, 0.044, 0.07, 3, 0.014)),
       wrapMat
     );
     handStrap.position.set(0, 0.008, -0.002);
@@ -2205,9 +2247,9 @@ export function createFighterRig(
   const rightArm = buildArm(1);
 
   // ── SEPARATE ARTICULATED LEGS (leftLegGroup & rightLegGroup) ───────────────
-  const thighGeo = trackGeo(createStyledThighGeometry(lowerOutfitStyle));
+  const thighGeo = trackGeo(addTrouserFolds(createStyledThighGeometry(lowerOutfitStyle), 'thigh'));
   const bareCalfGeo = trackGeo(createBareCalfGeometry());
-  const clothCalfGeo = trackGeo(createStyledCalfClothGeometry(lowerOutfitStyle));
+  const clothCalfGeo = trackGeo(addTrouserFolds(createStyledCalfClothGeometry(lowerOutfitStyle), 'calf'));
   const kneeCreaseGeo = trackGeo(new THREE.TorusGeometry(0.088, 0.012, 8, 18));
   const ankleCreaseGeo = trackGeo(new THREE.TorusGeometry(0.079, 0.011, 8, 18));
   const rolledCuffGeo = trackGeo(new THREE.TorusGeometry(0.081, 0.021, 10, 22));

@@ -155,6 +155,11 @@ export interface EnemyRuntime {
   bowlingOwnerIdx: 0 | 1;
   bowlingHitUids: Set<number>;
   wallBounced: boolean;
+  /** walk cycle bookkeeping (view.ts) */
+  gaitPhase?: number;
+  gaitPX?: number;
+  gaitPZ?: number;
+  gaitSpeed?: number;
   /** hits taken in the current air juggle (reset on landing) */
   airHits?: number;
   /** a coward who already ran off once this fight */
