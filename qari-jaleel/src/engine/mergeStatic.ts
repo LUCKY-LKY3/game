@@ -103,6 +103,7 @@ export function mergeStatic(root: THREE.Object3D, keep: Set<THREE.Object3D>, tra
       mat = bm;
     }
     const mesh = new THREE.Mesh(merged, mat);
+    mesh.userData.merged = true;
     mesh.castShadow = b.cast;
     mesh.receiveShadow = b.receive;
     if (b.baked && !b.ink) mesh.userData.noInk = true;

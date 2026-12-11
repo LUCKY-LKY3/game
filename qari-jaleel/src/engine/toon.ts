@@ -97,7 +97,12 @@ export function stylizeCharacter(root: THREE.Object3D) {
     // thin shells (double-sided cloth, discs, arcs) and tiny bits (eyes, buttons) get no ink
     if (mat.side === THREE.DoubleSide || !mat.colorWrite || !mat.visible || mat.userData.noInk || mesh.userData.noInk) continue;
     if (!g.boundingSphere || (g.boundingSphere.radius < 0.1 && !mat.userData.forceInk)) continue;
-    const hull = new THREE.Mesh(g, getInk());
+    const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
+    const hull = skinned ? new THREE.SkinnedMesh(g, getInk()) : new THREE.Mesh(g, getInk());
+    if (skinned) {
+      (hull as unknown as THREE.SkinnedMesh).bind(skinned.skeleton, skinned.bindMatrix);
+      hull.frustumCulled = false;
+    }
     hull.userData.ink = true;
     hull.castShadow = false;
     hull.receiveShadow = false;

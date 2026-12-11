@@ -7,6 +7,7 @@ import {
   getCharacterFaceSculptSpec,
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
+import { skinInPlace } from './skinRig';
 import { mergeStatic } from './mergeStatic';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stylizeCharacter } from './toon';
@@ -2616,6 +2617,34 @@ export function createFighterRig(
       keep.delete(j);
       mergeStatic(j, keep, (g) => void trackGeo(g));
       keep.add(j);
+    }
+    // Smooth skin test: Chet only for now (?skinall for everyone, ?skin=0 to compare with the rigid look)
+    const q = typeof window !== 'undefined' ? window.location.search : '';
+    if ((profile.id === 'rebel_striker' || q.includes('skinall')) && !q.includes('skin=0')) {
+      const L = leftArm, R = rightArm, LL = leftLeg, RL = rightLeg;
+      // anything that moves by itself stays rigid (the keep list minus outfit pieces that only toggle on/off)
+      const barriers = new Set<THREE.Object3D>(keep);
+      for (const o of [...shirtParts, ...bareParts, ...boxerParts]) barriers.delete(o);
+      const skinJoints = [hips, torso, L.shoulder, L.elbow, R.shoulder, R.elbow, LL.hip, LL.knee, RL.hip, RL.knee];
+      for (const j of skinJoints) barriers.delete(j);
+      barriers.add(headGroup);
+      skinInPlace(
+        root,
+        skinJoints,
+        [
+          [hips, torso, 0.24],
+          [torso, L.shoulder, 0.17],
+          [torso, R.shoulder, 0.17],
+          [L.shoulder, L.elbow, 0.15],
+          [R.shoulder, R.elbow, 0.15],
+          [hips, LL.hip, 0.2],
+          [hips, RL.hip, 0.2],
+          [LL.hip, LL.knee, 0.18],
+          [RL.hip, RL.knee, 0.18],
+        ],
+        barriers,
+        (g) => void trackGeo(g)
+      );
     }
   }
   stylizeCharacter(root);
