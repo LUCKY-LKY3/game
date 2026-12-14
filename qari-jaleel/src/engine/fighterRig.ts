@@ -8,6 +8,7 @@ import {
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
 import { skinInPlace } from './skinRig';
+import { applyMocap } from './mocap';
 import { mergeStatic } from './mergeStatic';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stylizeCharacter } from './toon';
@@ -135,6 +136,8 @@ export interface KurtaFlapState {
 export interface ArticulatedFighterRig {
   /** walk/run cycle driven by real ground speed (street view.ts); radians */
   gaitPhase?: number;
+  /** play motion-capture clips for idle/walk/run/strikes (test: Chet) */
+  mocap?: boolean;
   /** stride size 0.4..1.3 from speed */
   gaitAmp?: number;
   root: THREE.Group;
@@ -2662,7 +2665,11 @@ export function createFighterRig(
     root.userData.solePoints = solePoints;
   }
 
+  // Motion-capture test: Chet only (?mocap=0 for the old keyed poses, ?mocapall for every hero)
+  const mq = typeof window !== 'undefined' ? window.location.search : '';
+  const useMocap = (profile.id === 'rebel_striker' || mq.includes('mocapall')) && !mq.includes('mocap=0');
   return {
+    mocap: useMocap,
     root,
     bodyRoot,
     bodyBaseScale,
@@ -5398,8 +5405,11 @@ export function applyFighterPose(
     flaps.backFlap.rotation.set(Math.max(0.04, flaps.backRotX - flutter), 0, 0);
   }
 
+  // Motion capture (Chet test): recorded clips replace the keyed pose for idle/walk/run/strikes
+  const mocapped = !!rig.mocap && applyMocap(rig, action, phase, time);
+
   // Anticipation and follow-through on basic strikes: rock back before the swing, then twist through it
-  if (action === 'lp' || action === 'lp2' || action === 'rp' || action === 'kick' || action === 'combo_finisher') {
+  if (!mocapped && (action === 'lp' || action === 'lp2' || action === 'rp' || action === 'kick' || action === 'combo_finisher')) {
     const wind = Math.max(0, 1 - phase / 0.2);
     const follow = Math.sin(Math.min(1, Math.max(0, (phase - 0.18) / 0.55)) * Math.PI);
     const side = action === 'lp' || action === 'lp2' ? -1 : 1;

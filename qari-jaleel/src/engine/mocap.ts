@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import { CHET_MOCAP, type MocapClip } from '../data/chetMocap';
+import type { ArticulatedFighterRig } from './fighterRig';
+
+/**
+ * Motion-capture layer (test on Chet, v1.0.144). Clips are real recorded movement from the CMU mocap
+ * database, retargeted offline (scripts/mocap/convert.mjs) to 10 joint rotations per frame.
+ * Gameplay timing is untouched: strike clips are time-warped so the recorded impact frame lands on the
+ * move's active frame; walk/run follow the rig's stride-locked gait phase; idle loops on time.
+ */
+const N = 10;
+const qa = Array.from({ length: N }, () => new THREE.Quaternion());
+const qb = Array.from({ length: N }, () => new THREE.Quaternion());
+const qi = Array.from({ length: N }, () => new THREE.Quaternion());
+
+function read(clip: MocapClip, f: number, out: THREE.Quaternion[]) {
+  const o = f * N * 4;
+  for (let j = 0; j < N; j++) out[j].set(clip.q[o + j * 4], clip.q[o + j * 4 + 1], clip.q[o + j * 4 + 2], clip.q[o + j * 4 + 3]);
+}
+
+/** Sample a clip at u (0..1) into `out` */
+function sample(clip: MocapClip, u: number, out: THREE.Quaternion[]) {
+  let x: number;
+  if (clip.loop) {
+    x = (((u % 1) + 1) % 1) * clip.n;
+  } else {
+    x = THREE.MathUtils.clamp(u, 0, 1) * (clip.n - 1);
+  }
+  const f0 = Math.floor(x) % clip.n;
+  const f1 = clip.loop ? (f0 + 1) % clip.n : Math.min(clip.n - 1, f0 + 1);
+  const t = x - Math.floor(x);
+  read(clip, f0, out);
+  read(clip, f1, qb);
+  for (let j = 0; j < N; j++) out[j].slerp(qb[j], t);
+}
+
+// action -> clip, with the move's active-frame ratio (activeStart / duration from HERO_MOVES)
+const STRIKES: Record<string, [clip: string, activeRatio: number]> = {
+  lp: ['jab', 0.08 / 0.28],
+  lp2: ['cross', 0.08 / 0.28],
+  rp: ['cross', 0.1 / 0.36],
+  kick: ['kick', 0.09 / 0.34],
+  combo_finisher: ['sidekick', 0.11 / 0.42],
+};
+
+/** Returns true if a mocap pose was applied (the caller then skips its procedural extras). */
+export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: number, time: number): boolean {
+  const C = CHET_MOCAP;
+  if (action === 'idle') {
+    sample(C.idle, time / (C.idle.n / 30), qa);
+  } else if (action === 'walk_fwd' || action === 'walk_back' || action === 'walk') {
+    const ph = rig.gaitPhase ?? time * 11.5;
+    sample(C.walk, ph / (Math.PI * 2), qa);
+    // slow shuffles ease toward the guard stance
+    const amp = THREE.MathUtils.clamp(rig.gaitAmp ?? 1, 0, 1);
+    if (amp < 1) {
+      sample(C.idle, time / (C.idle.n / 30), qi);
+      for (let j = 0; j < N; j++) qa[j].copy(qi[j].slerp(qa[j], amp));
+    }
+  } else if (action === 'sprint') {
+    sample(C.run, (rig.gaitPhase ?? time * 19) / (Math.PI * 2), qa);
+  } else if (STRIKES[action]) {
+    const [name, ar] = STRIKES[action];
+    const clip = C[name];
+    const imp = clip.impact ?? 0.5;
+    const u = phase < ar ? (phase / ar) * imp : imp + ((phase - ar) / (1 - ar)) * (1 - imp);
+    sample(clip, u, qa);
+  } else {
+    return false;
+  }
+  const J = [rig.hips, rig.torso, rig.leftShoulder, rig.leftElbow, rig.rightShoulder, rig.rightElbow, rig.leftHip, rig.leftKnee, rig.rightHip, rig.rightKnee];
+  for (let j = 0; j < N; j++) J[j].quaternion.copy(qa[j]);
+  return true;
+}

@@ -29,6 +29,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['Additional Programming', 'Turning It Off And On Again'],
       ['Physics', 'Things Fall Down. Usually.'],
       ['Frame Rate Consultant', "Your Phone's Mood"],
+      ['Motion Capture', 'Chet moves: data obtained from mocap.cs.cmu.edu (created with funding from NSF EIA-0196217)'],
     ],
   },
   {
