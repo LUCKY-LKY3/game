@@ -63,6 +63,26 @@ function pickVariant(rig: ArticulatedFighterRig, action: string, phase: number):
   return CHET_MOCAP[ud.mcClip] ?? null;
 }
 
+const KICKS = new Set(['kick', 'combo_finisher', 'spinning_heel_kick', 'axe_kick']);
+const IDENT = new THREE.Quaternion();
+const _lean = new THREE.Quaternion();
+const _ax = new THREE.Vector3();
+const _down = new THREE.Vector3();
+const _d1 = new THREE.Vector3();
+const _d2 = new THREE.Vector3();
+const _tq = new THREE.Quaternion();
+const legCache = new WeakMap<MocapClip, number>();
+/** Which leg kicks in this clip: the hip joint (6 = rig left hip, 8 = right) furthest from hanging down at impact */
+function kickLeg(clip: MocapClip): number {
+  let leg = legCache.get(clip);
+  if (leg !== undefined) return leg;
+  sample(clip, clip.impact ?? 0.5, qi);
+  const lift = (j: number) => _down.set(0, -1, 0).applyQuaternion(qi[j]).y; // -1 hanging, higher = raised
+  leg = lift(6) > lift(8) ? 6 : 8;
+  legCache.set(clip, leg);
+  return leg;
+}
+
 /** Returns true if a mocap pose was applied (the caller then skips its procedural extras). */
 export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: number, time: number): boolean {
   const C = CHET_MOCAP;
@@ -85,8 +105,34 @@ export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: nu
     if (!clip) return false;
     const ar = ACTIVE[action];
     const imp = clip.impact ?? 0.5;
-    const u = phase < ar ? (phase / ar) * imp : imp + ((phase - ar) / (1 - ar)) * (1 - imp);
-    sample(clip, u, qa);
+    if (KICKS.has(action)) {
+      // Stretched-out kicks: reach full extension at the active frame, HOLD it there, then recover
+      const hold = 0.32; // share of the move spent posed at full stretch
+      const u =
+        phase < ar ? (phase / ar) * imp
+        : phase < ar + hold ? imp + ((phase - ar) / hold) * 0.04 * (1 - imp)
+        : imp + 0.04 * (1 - imp) + ((phase - ar - hold) / Math.max(0.01, 1 - ar - hold)) * 0.96 * (1 - imp);
+      sample(clip, u, qa);
+      // straighten the kicking knee around the impact so the leg is long, not chambered
+      const leg = kickLeg(clip);
+      const rise = THREE.MathUtils.smoothstep(phase, ar * 0.45, ar);
+      const fall = 1 - THREE.MathUtils.smoothstep(phase, ar + hold, ar + hold + 0.16);
+      const w = rise * fall;
+      if (w > 0) {
+        // aim the whole leg along the hip->foot line (keeps the kick's target height), knee straight
+        _d1.set(0, -1, 0).applyQuaternion(qa[leg]);
+        _d2.set(0, -1, 0).applyQuaternion(_tq.copy(qa[leg]).multiply(qa[leg + 1]));
+        _d1.add(_d2).normalize();
+        _tq.setFromUnitVectors(_down.set(0, -1, 0), _d1);
+        qa[leg].slerp(_tq, w * 0.92);
+        qa[leg + 1].slerp(IDENT, w * 0.92);
+        // lean the chest back to counterbalance the long leg
+        qa[1].slerp(_lean.setFromAxisAngle(_ax.set(1, 0, 0), -0.18).premultiply(qa[1]), w * 0.6);
+      }
+    } else {
+      const u = phase < ar ? (phase / ar) * imp : imp + ((phase - ar) / (1 - ar)) * (1 - imp);
+      sample(clip, u, qa);
+    }
   } else {
     return false;
   }
