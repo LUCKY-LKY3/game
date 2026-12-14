@@ -231,6 +231,10 @@ for (const [name, file, gap] of [['walk', '035/35_01', 18], ['run', '016/16_35',
   out[name] = cut(P, s, e - 1, fwd, { loop: true });
   report.push(`${name}: contacts ${contacts.join(',')} -> cycle ${s}-${e} (${e - s} frames)`);
 }
+// clips that looked wrong in the contact sheet (cartwheel instead of a kick, weak hooks, short cross)
+const DROP = ['spin_2', 'hook_0', 'hook_3', 'cross_0'];
+for (const d of DROP) delete out[d];
+for (const k in sets) sets[k] = sets[k].filter((c) => !DROP.includes(c));
 console.log(report.join('\n'));
 const ts = `// Generated from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for any use;
 // created with funding from NSF EIA-0196217), BVH conversion by Bruce Hahne. Retargeted to the fighter rig:
