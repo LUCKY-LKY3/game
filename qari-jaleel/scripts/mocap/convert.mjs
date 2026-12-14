@@ -70,74 +70,151 @@ function cut(P, s, e, fwd, { loop = false, impact = null } = {}) {
 }
 
 const out = {};
+const sets = { lp: [], lp2: [], rp: [], kick: [], combo_finisher: [], spinning_heel_kick: [], axe_kick: [] };
 const report = [];
-// ── boxing: punches + idle guard ──
+const horiz = (v) => v.clone().setY(0).normalize();
+const hipFwd = (p) => { const l = leftVec(p); return new THREE.Vector3().crossVectors(l, UP).normalize(); }; // left x up = forward? (X x Y = Z) -> forward = left x up
+const legLenOf = (p) => p.get('LeftUpLeg').distanceTo(p.get('LeftLeg')) + p.get('LeftLeg').distanceTo(p.get('LeftFoot'));
+const angleY = (a, b) => Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z); // signed angle a->b about up (sign arbitrary but consistent)
+const rotY = (v, ang) => v.clone().applyAxisAngle(UP, -ang);
+
+// ── idle guard loop (as before, from 14_01) ──
 {
   const P = sample('014/14_01');
   const ext = (p, side) => { const a = p.get(side + 'Arm'), f = p.get(side + 'ForeArm'), h = p.get(side + 'Hand'); return a.distanceTo(h) / (a.distanceTo(f) + f.distanceTo(h)); };
-  const peaks = { Left: [], Right: [] };
-  for (const side of ['Left', 'Right']) {
-    const e = P.map((p) => ext(p, side));
-    for (let f = 8; f < P.length - 8; f++) if (e[f] > 0.93 && e[f] >= e[f - 1] && e[f] >= e[f + 1] && e[f - 5] < 0.8) peaks[side].push(f);
-  }
-  report.push(`boxing frames ${P.length}, punch peaks L ${peaks.Left.length} R ${peaks.Right.length}`);
-  const lead = peaks.Left.length >= peaks.Right.length ? 'Left' : 'Right';
-  const rear = lead === 'Left' ? 'Right' : 'Left';
-  const punchDir = (f, side) => { const v = V(P[f].get(side + 'Arm'), P[f].get(side + 'Hand')); v.y = 0; return v.normalize(); };
-  // heading: average lead-punch direction
   const fwd = new THREE.Vector3();
-  peaks[lead].forEach((f) => fwd.add(punchDir(f, lead)));
+  for (let f = 0; f < P.length; f++) if (ext(P[f], 'Right') > 0.93) fwd.add(horiz(V(P[f].get('RightArm'), P[f].get('RightHand'))));
   fwd.normalize();
-  const best = (side) => {
-    // a clean punch: other hand quiet, direction close to the heading
-    let bf = -1, bs = -1e9;
-    for (const f of peaks[side]) {
-      if (f < 10 || f > P.length - 12) continue;
-      const other = side === 'Left' ? 'Right' : 'Left';
-      const quiet = Math.max(...[-6, -3, 0, 3].map((k) => ext(P[f + k], other)));
-      const score = punchDir(f, side).dot(fwd) * 2 - quiet;
-      if (score > bs) { bs = score; bf = f; }
-    }
-    return bf;
-  };
-  const jf = best(lead), cf = best(rear);
-  out.jab = cut(P, jf - 7, jf + 8, fwd, { impact: jf });
-  out.cross = cut(P, cf - 8, cf + 9, fwd, { impact: cf });
-  // idle guard loop: quiet hands, start ~ end
   const poses = P.map((p) => solve(p, fwd));
   let bestS = 0, bestL = 40, bestC = 1e9;
-  for (let s = 10; s < P.length - 70; s += 2) {
-    for (let L = 30; L <= 60; L += 2) {
-      let maxE = 0;
-      for (let k = s; k <= s + L; k += 3) maxE = Math.max(maxE, ext(P[k], 'Left'), ext(P[k], 'Right'));
-      if (maxE > 0.8) continue;
-      const c = poseDist(poses[s], poses[s + L]) + 0.002 * L * 0; 
-      if (c < bestC) { bestC = c; bestS = s; bestL = L; }
-    }
+  for (let s = 10; s < P.length - 70; s += 2) for (let L = 30; L <= 60; L += 2) {
+    let maxE = 0;
+    for (let k = s; k <= s + L; k += 3) maxE = Math.max(maxE, ext(P[k], 'Left'), ext(P[k], 'Right'));
+    if (maxE > 0.8) continue;
+    const c = poseDist(poses[s], poses[s + L]);
+    if (c < bestC) { bestC = c; bestS = s; bestL = L; }
   }
   out.idle = cut(P, bestS, bestS + bestL, fwd, { loop: true });
-  report.push(`lead ${lead}; jab @${jf} cross @${cf}; idle ${bestS}+${bestL} cost ${bestC.toFixed(3)}`);
 }
-// ── kicks ──
-for (const [name, file] of [['kick', '135/135_07'], ['sidekick', '135/135_11']]) {
-  const P = sample(file);
-  let bestF = -1, bestH = 0, side = 'Left';
-  const legLen = P[0].get('LeftUpLeg').distanceTo(P[0].get('LeftLeg')) + P[0].get('LeftLeg').distanceTo(P[0].get('LeftFoot'));
+
+// ── punches: hand-speed peaks, classified straight / hook / uppercut, lead / rear ──
+const punchFiles = ['014/14_01', '014/14_02', '014/14_03', '013/13_17', '013/13_18', '015/15_13', '017/17_10', '080/80_10', '111/111_19', '113/113_13', '141/141_14', '086/86_01'];
+const punches = [];
+for (const file of punchFiles) {
+  let P;
+  try { P = sample(file); } catch { report.push('skip ' + file); continue; }
+  const chest = (p) => p.get('LeftArm').clone().add(p.get('RightArm')).multiplyScalar(0.5);
+  const reach = (p, s) => p.get(s + 'Arm').distanceTo(p.get(s + 'ForeArm')) + p.get(s + 'ForeArm').distanceTo(p.get(s + 'Hand'));
+  // stance blade: angle between hip-forward and straight punches
+  let bladeSum = 0, bladeN = 0;
+  for (let f = 3; f < P.length - 3; f++) for (const s of ['Left', 'Right']) {
+    const p = P[f];
+    if (p.get(s + 'Arm').distanceTo(p.get(s + 'Hand')) / reach(p, s) > 0.94) { bladeSum += angleY(hipFwd(p), horiz(V(p.get(s + 'Arm'), p.get(s + 'Hand')))); bladeN++; }
+  }
+  const blade = bladeN ? bladeSum / bladeN : 0;
+  for (const s of ['Left', 'Right']) {
+    const rel = P.map((p) => V(chest(p), p.get(s + 'Hand')));
+    const spd = rel.map((r, f) => (f ? r.distanceTo(rel[f - 1]) : 0));
+    const R = reach(P[0], s);
+    let last = -99;
+    for (let f = 8; f < P.length - 10; f++) {
+      if (!(spd[f] > 0.22 * R && spd[f] >= spd[f - 1] && spd[f] >= spd[f + 1]) || f - last < 12) continue;
+      // impact: furthest hand from chest within the next frames
+      let imp = f; for (let k = f; k <= f + 4; k++) if (rel[k].length() > rel[imp].length()) imp = k;
+      const p = P[imp];
+      const heading = rotY(hipFwd(p), -blade).normalize();
+      const Lh = new THREE.Vector3().crossVectors(UP, heading);
+      const d = V(P[f - 5].get(s + 'Hand'), P[imp].get(s + 'Hand'));
+      const dl = d.dot(Lh), du = d.y, dfw = d.dot(heading);
+      if (d.length() < 0.35 * R) continue;
+      // is this the lead hand? (its shoulder further forward)
+      const shoulderFwd = V(chest(p), p.get(s + 'Arm')).dot(heading);
+      const lead = shoulderFwd > 0;
+      const kind = du > 0.55 * d.length() ? 'upper' : Math.abs(dl) > Math.abs(dfw) * 1.1 ? 'hook' : dfw > 0 ? 'straight' : null;
+      if (!kind) continue;
+      // quality: other hand stays home, body upright
+      const o = s === 'Left' ? 'Right' : 'Left';
+      const otherMove = V(P[f - 5].get(o + 'Hand'), P[imp].get(o + 'Hand')).length() / R;
+      punches.push({ file, P, s, f, imp, heading, kind, lead, score: d.length() / R - otherMove * 1.5 });
+      last = f;
+    }
+  }
+}
+const take = (list, n, key) => {
+  list.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const c of list) { if (picked.length >= n) break; if (picked.some((q) => q.file === c.file && Math.abs(q.imp - c.imp) < 15)) continue; if (picked.filter((q) => q.file === c.file).length >= 2) continue; picked.push(c); }
+  picked.forEach((c, i) => {
+    const pre = c.kind === 'straight' ? 7 : 9, post = c.kind === 'straight' ? 8 : 10;
+    const name = `${key}_${i}`;
+    out[name] = cut(c.P, Math.max(0, c.imp - pre), Math.min(c.P.length - 1, c.imp + post), c.heading, { impact: c.imp });
+    report.push(`${name}: ${c.file} ${c.s} ${c.kind}${c.lead ? ' lead' : ' rear'} @${c.imp} score ${c.score.toFixed(2)}`);
+  });
+  return picked.map((c, i) => `${key}_${i}`);
+};
+const jabs = take(punches.filter((c) => c.kind === 'straight' && c.lead), 4, 'jab');
+const crosses = take(punches.filter((c) => c.kind === 'straight' && !c.lead), 4, 'cross');
+const hooks = take(punches.filter((c) => c.kind === 'hook'), 4, 'hook');
+const uppers = take(punches.filter((c) => c.kind === 'upper'), 3, 'upper');
+sets.lp.push(...jabs);
+sets.lp2.push(...crosses, ...hooks.slice(0, 2));
+sets.rp.push(...hooks, ...uppers, ...crosses.slice(0, 1));
+report.push(`punch candidates: ${punches.length} (straight ${punches.filter((c) => c.kind === 'straight').length}, hook ${punches.filter((c) => c.kind === 'hook').length}, upper ${punches.filter((c) => c.kind === 'upper').length})`);
+
+// ── kicks: foot-height peaks; spins detected by hip rotation ──
+const kickFiles = ['135/135_04', '135/135_07', '135/135_11', '086/86_06', '086/86_01', '113/113_13', '141/141_14', '111/111_19', '088/88_06', '087/87_01', '090/90_05', '090/90_06'];
+const kicks = [];
+for (const file of kickFiles) {
+  let P;
+  try { P = sample(file); } catch { report.push('skip ' + file); continue; }
+  const L = legLenOf(P[0]);
   const base = {};
   for (const sd of ['Left', 'Right']) { const ys = P.map((p) => p.get(sd + 'Foot').y).sort((a, b) => a - b); base[sd] = ys[Math.floor(ys.length * 0.1)]; }
   const H = (f, sd) => P[f].get(sd + 'Foot').y - base[sd];
-  for (const sd of ['Left', 'Right']) for (let f = 5; f < P.length - 5; f++) { const h = H(f, sd); if (h > bestH) { bestH = h; bestF = f; side = sd; } }
-  let pk = bestF;
-  for (let f = 5; f < P.length - 5; f++) { const h = H(f, side); if (h > 0.8 * bestH && h >= H(f - 1, side) && h >= H(f + 1, side)) { pk = f; break; } }
-  let s = pk, e = pk;
-  while (s > 1 && H(s, side) > 0.1 * legLen) s--;
-  while (e < P.length - 2 && H(e, side) > 0.1 * legLen) e++;
-  s = Math.max(0, s - 3); e = Math.min(P.length - 1, e + 3);
-  const other = side === 'Left' ? 'Right' : 'Left';
-  const fwd = V(P[pk].get(other + 'Foot'), P[pk].get(side + 'Foot')).setY(0).normalize();
-  out[name] = cut(P, s, e, fwd, { impact: pk });
-  report.push(`${name}: ${side} foot, peak ${pk} (${(bestH / legLen).toFixed(2)} leg), cut ${s}-${e}`);
+  for (const sd of ['Left', 'Right']) {
+    const o = sd === 'Left' ? 'Right' : 'Left';
+    let last = -99;
+    for (let pk = 3; pk < P.length - 3; pk++) {
+      const h = H(pk, sd);
+      if (h < 0.55 * L || h < H(pk - 1, sd) || h < H(pk + 1, sd) || pk - last < 15) continue;
+      let s = pk, e = pk;
+      while (s > 1 && H(s, sd) > 0.1 * L && pk - s < 30) s--;
+      while (e < P.length - 2 && H(e, sd) > 0.1 * L && e - pk < 30) e++;
+      if (pk - s >= 30 || e - pk >= 30) continue; // never came down: not a clean kick
+      // support foot planted? (airborne = jump kick)
+      const air = H(pk, o) > 0.25 * L;
+      // spin: hip heading turns a lot over the kick
+      let turn = 0;
+      for (let f = s + 1; f <= e; f++) turn += angleY(hipFwd(P[f - 1]), hipFwd(P[f]));
+      const spin = Math.abs(turn) > 2.2;
+      const heading = horiz(V(P[pk].get(o + 'Foot'), P[pk].get(sd + 'Foot')));
+      // front kick: foot travels straight forward; else roundhouse/side
+      const kind = spin ? 'spin' : air ? 'jump' : 'kick';
+      kicks.push({ file, P, sd, s: Math.max(0, s - 3), e: Math.min(P.length - 1, e + 3), pk, heading, kind, score: h / L - (air && !spin ? 0.3 : 0) });
+      last = pk;
+    }
+  }
 }
+const takeK = (list, n, key) => {
+  list.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const c of list) { if (picked.length >= n) break; if (picked.some((q) => q.file === c.file && Math.abs(q.pk - c.pk) < 20)) continue; if (picked.filter((q) => q.file === c.file).length >= 2) continue; picked.push(c); }
+  return picked.map((c, i) => {
+    const name = `${key}_${i}`;
+    out[name] = cut(c.P, c.s, c.e, c.heading, { impact: c.pk });
+    report.push(`${name}: ${c.file} ${c.sd} ${c.kind} peak ${c.pk} (${c.s}-${c.e}) score ${c.score.toFixed(2)}`);
+    return name;
+  });
+};
+const normalKicks = takeK(kicks.filter((k) => k.kind === 'kick'), 7, 'kick');
+const spinKicks = takeK(kicks.filter((k) => k.kind === 'spin'), 3, 'spin');
+const jumpKicks = takeK(kicks.filter((k) => k.kind === 'jump'), 2, 'jumpkick');
+sets.kick.push(...normalKicks);
+sets.combo_finisher.push(...normalKicks.slice(0, 3), ...spinKicks, ...jumpKicks);
+sets.spinning_heel_kick.push(...(spinKicks.length ? spinKicks : normalKicks.slice(0, 2)));
+sets.axe_kick.push(...normalKicks.slice(0, 2));
+report.push(`kick candidates: ${kicks.length} (kick ${kicks.filter((k) => k.kind === 'kick').length}, spin ${kicks.filter((k) => k.kind === 'spin').length}, jump ${kicks.filter((k) => k.kind === 'jump').length})`);
+
 // ── gait cycles ──
 for (const [name, file, gap] of [['walk', '035/35_01', 18], ['run', '016/16_35', 10]]) {
   const P = sample(file);
@@ -162,6 +239,8 @@ export const MOCAP_FPS = ${FPS};
 export const MOCAP_JOINTS = ${JSON.stringify(JOINTS)} as const;
 export interface MocapClip { loop: boolean; impact: number | null; n: number; q: number[] }
 export const CHET_MOCAP: Record<string, MocapClip> = ${JSON.stringify(out)};
+/** strike action -> clip variants (one is picked at random each time the move starts) */
+export const CHET_MOCAP_SETS: Record<string, string[]> = ${JSON.stringify(sets)};
 `;
 fs.writeFileSync(process.argv[2] || 'chetMocap.ts', ts);
 console.log('bytes', ts.length);

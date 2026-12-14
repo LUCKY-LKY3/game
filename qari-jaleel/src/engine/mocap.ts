@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHET_MOCAP, type MocapClip } from '../data/chetMocap';
+import { CHET_MOCAP, CHET_MOCAP_SETS, type MocapClip } from '../data/chetMocap';
 import type { ArticulatedFighterRig } from './fighterRig';
 
 /**
@@ -34,18 +34,39 @@ function sample(clip: MocapClip, u: number, out: THREE.Quaternion[]) {
   for (let j = 0; j < N; j++) out[j].slerp(qb[j], t);
 }
 
-// action -> clip, with the move's active-frame ratio (activeStart / duration from HERO_MOVES)
-const STRIKES: Record<string, [clip: string, activeRatio: number]> = {
-  lp: ['jab', 0.08 / 0.28],
-  lp2: ['cross', 0.08 / 0.28],
-  rp: ['cross', 0.1 / 0.36],
-  kick: ['kick', 0.09 / 0.34],
-  combo_finisher: ['sidekick', 0.11 / 0.42],
+// strike action -> the move's active-frame ratio (activeStart / duration from HERO_MOVES)
+const ACTIVE: Record<string, number> = {
+  lp: 0.08 / 0.28,
+  lp2: 0.08 / 0.28,
+  rp: 0.1 / 0.36,
+  kick: 0.09 / 0.34,
+  combo_finisher: 0.11 / 0.42,
+  spinning_heel_kick: 0.1 / 0.38,
+  axe_kick: 0.17 / 0.42,
 };
+const forced = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mclip') : null; // debug: ?mclip=hook_0
+
+/** A fresh random variant each time a strike starts (never the same one twice in a row) */
+function pickVariant(rig: ArticulatedFighterRig, action: string, phase: number): MocapClip | null {
+  const set = CHET_MOCAP_SETS[action];
+  if (!set || !set.length) return null;
+  if (forced && CHET_MOCAP[forced]) return CHET_MOCAP[forced];
+  const ud = rig.root.userData as { mcAction?: string; mcPhase?: number; mcClip?: string; mcLast?: Record<string, string> };
+  if (ud.mcAction !== action || phase < (ud.mcPhase ?? 0) - 0.05 || !ud.mcClip) {
+    const last = (ud.mcLast ??= {})[action];
+    const pool = set.length > 1 ? set.filter((c) => c !== last) : set;
+    ud.mcClip = pool[Math.floor(Math.random() * pool.length)];
+    ud.mcLast[action] = ud.mcClip;
+  }
+  ud.mcAction = action;
+  ud.mcPhase = phase;
+  return CHET_MOCAP[ud.mcClip] ?? null;
+}
 
 /** Returns true if a mocap pose was applied (the caller then skips its procedural extras). */
 export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: number, time: number): boolean {
   const C = CHET_MOCAP;
+  if (action !== (rig.root.userData as { mcAction?: string }).mcAction && ACTIVE[action] === undefined) (rig.root.userData as { mcAction?: string }).mcAction = action;
   if (action === 'idle') {
     sample(C.idle, time / (C.idle.n / 30), qa);
   } else if (action === 'walk_fwd' || action === 'walk_back' || action === 'walk') {
@@ -59,9 +80,10 @@ export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: nu
     }
   } else if (action === 'sprint') {
     sample(C.run, (rig.gaitPhase ?? time * 19) / (Math.PI * 2), qa);
-  } else if (STRIKES[action]) {
-    const [name, ar] = STRIKES[action];
-    const clip = C[name];
+  } else if (ACTIVE[action] !== undefined) {
+    const clip = pickVariant(rig, action, phase);
+    if (!clip) return false;
+    const ar = ACTIVE[action];
     const imp = clip.impact ?? 0.5;
     const u = phase < ar ? (phase / ar) * imp : imp + ((phase - ar) / (1 - ar)) * (1 - imp);
     sample(clip, u, qa);
