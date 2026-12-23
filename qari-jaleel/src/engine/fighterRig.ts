@@ -10,6 +10,7 @@ import { buildStylizedHead } from './stylizedHead';
 import { skinInPlace } from './skinRig';
 import { attachSculptedBody, attachSculptedHead, hasSculptedBody } from './sculptedBody';
 import { applyMocap } from './mocap';
+import { animateFace, type FaceState } from './faceAnim';
 import { mergeStatic } from './mergeStatic';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stylizeCharacter } from './toon';
@@ -137,6 +138,8 @@ export interface KurtaFlapState {
 export interface ArticulatedFighterRig {
   /** walk/run cycle driven by real ground speed (street view.ts); radians */
   gaitPhase?: number;
+  /** expressions of a sculpted head (engine/faceAnim.ts) */
+  face?: FaceState | null;
   /** play motion-capture clips for idle/walk/run/strikes (test: Chet) */
   mocap?: boolean;
   /** stride size 0.4..1.3 from speed */
@@ -2688,6 +2691,7 @@ export function createFighterRig(
   const useMocap = (profile.id === 'rebel_striker' || mq.includes('mocapall')) && !mq.includes('mocap=0');
   return {
     mocap: useMocap,
+    face: (headGroup.userData.face as FaceState | undefined) ?? null,
     root,
     bodyRoot,
     bodyBaseScale,
@@ -2863,6 +2867,7 @@ export function applyFighterPose(
     rig.headGroup.scale.copy(rig.headBaseScale);
   }
   rig.dizzyFaceGroup.visible = isDizzyFace;
+  if (rig.face) animateFace(rig.face, action, phase, hitFlash);
   if (isDizzyFace) {
     for (let i = 0; i < rig.dizzyFaceGroup.children.length; i++) {
       const ch = rig.dizzyFaceGroup.children[i];

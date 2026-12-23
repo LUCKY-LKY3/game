@@ -98,7 +98,7 @@ export function stylizeCharacter(root: THREE.Object3D) {
     celifyMaterial(mat);
     if (!outlinesOn) continue;
     const g = mesh.geometry;
-    if (!g.attributes.normal || (g as THREE.BufferGeometry).morphAttributes.position) continue;
+    if (!g.attributes.normal || ((g as THREE.BufferGeometry).morphAttributes.position && !g.userData.inkHull)) continue;
     if (!g.boundingSphere) g.computeBoundingSphere();
     // thin shells (double-sided cloth, discs, arcs) and tiny bits (eyes, buttons) get no ink
     if (mat.side === THREE.DoubleSide || !mat.colorWrite || !mat.visible || mat.userData.noInk || mesh.userData.noInk) continue;
@@ -109,6 +109,7 @@ export function stylizeCharacter(root: THREE.Object3D) {
       (hull as unknown as THREE.SkinnedMesh).bind(skinned.skeleton, skinned.bindMatrix);
       hull.frustumCulled = false;
     }
+    if (g.morphAttributes.position) hull.morphTargetInfluences = mesh.morphTargetInfluences; // expressions move the outline too
     hull.userData.ink = true;
     hull.castShadow = false;
     hull.receiveShadow = false;

@@ -53,6 +53,13 @@ export function lookAt(root: THREE.Object3D, head: THREE.Object3D, rootYaw: numb
   head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, local, weight);
 }
 
+/** How far the eyes turn past the head to reach a target, -1..1 (+ = his left) */
+export function eyeLead(root: THREE.Object3D, head: THREE.Object3D, rootYaw: number, target: THREE.Vector3): number {
+  root.getWorldPosition(_v);
+  const want = wrap(Math.atan2(target.x - _v.x, target.z - _v.z) - rootYaw);
+  return THREE.MathUtils.clamp((want - head.rotation.y) / 0.5, -1, 1);
+}
+
 export interface FidgetState {
   idle: number;
   next: number;

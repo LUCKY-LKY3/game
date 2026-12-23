@@ -2,7 +2,8 @@
 import { applyJiggle } from '../jiggle';
 import { getSettings } from '../../utils/settings';
 import * as THREE from 'three';
-import { blendJoints, fidget, lookAt, newFidget, turnLead } from '../poseBlend';
+import { setTalking } from '../faceAnim';
+import { blendJoints, eyeLead, fidget, lookAt, newFidget, turnLead } from '../poseBlend';
 import { HERO_MOVES } from './data';
 const _lookV = new THREE.Vector3();
 const _slamV = new THREE.Vector3();
@@ -75,6 +76,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     }
     // standing but being shoved along (spacing, knockback slide): take steps instead of gliding
     const shoved = h.action === 'idle' && (h.gaitSpeed ?? 0) > 0.7 && h.y <= 0.01 && h.ridingBikeTimer <= 0;
+    setTalking(h.rig.face, this.speechBubble, h.profile.name);
     applyFighterPose(
       h.rig,
       shoved ? (h.gaitBack ? 'walk_back' : 'walk_fwd') : h.action,
@@ -98,12 +100,14 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       const rate = act === 'walk_fwd' || act === 'walk_back' || act === 'sprint' ? 50 : HERO_MOVES[h.action] || act.startsWith('throw') || act === 'parry' || act.startsWith('sidestep') ? 36 : act === 'hitstun' || act === 'knockdown' ? 28 : 13;
       blendJoints([r.bodyRoot, r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], _dt, rate);
       turnLead(r.torso, r.headGroup, targetYaw - h.visualYaw);
+      if (r.face) r.face.watch = null;
       const calm = act === 'idle' || act === 'walk_fwd' || act === 'walk_back' || act === 'block';
       if (calm) {
         const near = this.findNearestLivingEnemy(h.x, h.z);
         if (near && Math.abs(near.x - h.x) < 7) {
           _lookV.set(near.x, 1.5, near.z);
           lookAt(r.root, r.headGroup, h.visualYaw, _lookV, 0.55);
+          if (r.face) r.face.watch = eyeLead(r.root, r.headGroup, h.visualYaw, _lookV);
         }
       }
       h.fidget = h.fidget ?? newFidget();

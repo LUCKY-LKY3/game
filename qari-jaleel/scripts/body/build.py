@@ -24,7 +24,7 @@ def covered(name, p):
     ta = (p - S) @ A; x, y = p[:, 0], p[:, 1]
     hide = np.zeros(len(p), bool)
     if name == 'skin':
-        neck = (y > 1.49) & (chet.neck_open(p) < 0.009)
+        neck = (y > 1.49) & (chet.neck_open(p) < 0.003)
         keep = (ta > chet.SLEEVE_T - 0.025) & (x > 0.42) | neck | (y < 0.185)
         hide |= ~keep
     others = dict(skin=['wrap', 'cuffs', 'sole'], shirt=['belt', 'trousers', 'skin'], trousers=['belt', 'cuffs', 'shirt', 'skin'], cuffs=['trousers', 'skin'], belt=['trousers', 'shirt', 'buckle'],
@@ -247,19 +247,24 @@ Image.fromarray((np.clip(srgb(C), 0, 1) * 255 + .5).astype(np.uint8)[::-1]).save
 Image.fromarray((np.clip(NM * .5 + .5, 0, 1) * 255 + .5).astype(np.uint8)[::-1]).save(f'{out}/normal.webp', quality=88, method=6)
 
 # ── pack (half body; the game mirrors it) ──
+rest = chet.base(co, vpart, ORDER).astype(np.float32) if hasattr(chet, 'base') else co  # the stored pose may differ from the sculpt
 vm = {}; vi = []; vu = []; idx = []
 for f in range(len(tri)):
     for c in range(3):
         u = tuple(np.round(uv[f, c] * 65535).astype(int)); key = (tri[f, c], u)
         if key not in vm: vm[key] = len(vi); vi.append(tri[f, c]); vu.append(u)
         idx.append(vm[key])
-vi = np.array(vi); n = len(vi); lo_, hi_ = co.min(0), co.max(0); lo_[0] = 0
+vi = np.array(vi); n = len(vi); lo_, hi_ = rest.min(0), rest.max(0); lo_[0] = 0
 o4 = np.argsort(-W, 1)[:, :4]; w4 = np.take_along_axis(W, o4, 1); w4 /= w4.sum(1, keepdims=True); wq = np.round(w4 * 255).astype(int); wq[:, 0] += 255 - wq.sum(1)
 buf = struct.pack('<4sII6f', b'BODY', n, len(idx), *lo_, *(hi_ - lo_))
-buf += np.round((co[vi] - lo_) / (hi_ - lo_) * 65535).astype('<u2').tobytes()
+buf += np.round((rest[vi] - lo_) / (hi_ - lo_) * 65535).astype('<u2').tobytes()
 buf += np.array(vu, '<u2').tobytes()
 buf += np.array(idx, '<u2').tobytes()
 buf += np.round(nl[vi] * 127).astype(np.int8).tobytes()
 buf += o4[vi].astype(np.uint8).tobytes() + wq[vi].astype(np.uint8).tobytes() + np.round(ink[vi] / 0.02 * 255).astype(np.uint8).tobytes()
+if hasattr(chet, 'morphs'):  # expressions: name, mode, scale, int8 deltas
+    M = chet.morphs(rest, co, vpart, ORDER); buf += struct.pack('<4sI', b'MRPH', len(M))
+    for k, (mode, d) in M.items():
+        sc_ = float(np.abs(d).max()) + 1e-9; buf += struct.pack('<8s4sf', k.encode(), mode.encode(), sc_) + np.round(d[vi] / sc_ * 127).astype(np.int8).tobytes(); print(' morph', k, mode, 'max mm %.1f' % (sc_ * 1000))
 open(f'{out}/body.bin', 'wb').write(buf)
 print('verts', n * 2, 'tris', len(tri) * 2, 'bin', len(buf), 'color', os.path.getsize(f'{out}/color.webp'), 'normal', os.path.getsize(f'{out}/normal.webp'))

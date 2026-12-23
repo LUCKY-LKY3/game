@@ -5,6 +5,7 @@ import chetNormal from '../assets/bodies/chet/normal.webp?inline';
 import chetHeadBin from '../assets/bodies/chet_head/body.bin?inline';
 import chetHeadColor from '../assets/bodies/chet_head/color.webp?inline';
 import chetHeadNormal from '../assets/bodies/chet_head/normal.webp?inline';
+import { newFaceState } from './faceAnim';
 import { applyWarmRimHighlight, type ArticulatedFighterRig } from './fighterRig';
 
 /**
@@ -66,6 +67,7 @@ function buildGeometry(dataUrl: string): THREE.BufferGeometry {
   const sw = new Uint8Array(buf, o, n * 4);
   o += n * 4;
   const ik = new Uint8Array(buf, o, n);
+  o += n;
 
   const pos = new Float32Array(n * 6);
   const nor = new Float32Array(n * 6);
@@ -116,6 +118,43 @@ function buildGeometry(dataUrl: string): THREE.BufferGeometry {
   for (const k of Object.keys(g.attributes)) hull.setAttribute(k, g.attributes[k]);
   hull.setIndex(inked);
   g.userData.inkHull = hull;
+  // expressions (heads): int8 deltas for the right half, mirrored; one-sided ones become an L and an R target
+  if (o + 8 <= buf.byteLength && String.fromCharCode(...new Uint8Array(buf, o, 4)) === 'MRPH') {
+    const count = dv.getUint32(o + 4, true);
+    o += 8;
+    const names: string[] = [];
+    const targets: THREE.BufferAttribute[] = [];
+    const str = (at: number, len: number) => String.fromCharCode(...new Uint8Array(buf, at, len)).replace(/\0+$/, '');
+    for (let m = 0; m < count; m++) {
+      const name = str(o, 8);
+      const mode = str(o + 8, 4);
+      const scale = dv.getFloat32(o + 12, true) / 127;
+      const d = new Int8Array(buf, o + 16, n * 3);
+      o += 16 + n * 3;
+      // +x is the character's left
+      const make = (right: number, left: number) => {
+        const a = new Float32Array(n * 6);
+        for (let i = 0; i < n * 3; i++) {
+          a[i] = d[i] * scale * right;
+          a[n * 3 + i] = d[i] * scale * left * (i % 3 === 0 ? -1 : 1);
+        }
+        targets.push(new THREE.BufferAttribute(a, 3));
+      };
+      if (mode === 'side') {
+        names.push(name + 'L', name + 'R');
+        make(1, 0);
+        make(0, 1);
+      } else {
+        names.push(name);
+        make(1, mode === 'anti' ? -1 : 1);
+      }
+    }
+    for (const t of [g, hull]) {
+      t.morphAttributes.position = targets;
+      t.morphTargetsRelative = true;
+    }
+    g.userData.morphNames = names;
+  }
   return g;
 }
 
@@ -199,6 +238,10 @@ export function attachSculptedHead(id: string, root: THREE.Object3D, headGroup: 
   applyWarmRimHighlight(mat, 0.2);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sculpted_head';
+  mesh.frustumCulled = false;
+  if (geo.userData.morphNames) headGroup.userData.face = newFaceState(mesh, geo.userData.morphNames as string[]);
+  // the KO overlay's X-eyes sit on the new eyes
+  for (const c of keep.children) if (c.name === 'dizzyEyePivot') c.position.set(Math.sign(c.position.x) * 0.063, 0.012, 0.188);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   root.updateMatrixWorld(true);

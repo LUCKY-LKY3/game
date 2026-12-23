@@ -1,4 +1,5 @@
 import { ImpactFx } from './impactFx';
+import { setTalking } from './faceAnim';
 import { getBossTraits } from '../data/arcadeBosses';
 import * as THREE from 'three';
 import { FIGHTER_LINES, nickOf, RIVAL_LINES } from '../data/jokes';
@@ -1984,6 +1985,7 @@ export class AkharaCombatEngine {
       f.rig.gaitPhase = f.gaitPhase;
       f.rig.gaitAmp = THREE.MathUtils.clamp(0.45 + (f.gaitSpeed ?? 0) * 0.22, 0.45, 1.25);
     }
+    setTalking(f.rig.face, this.speechBubble, f.profile.name);
     applyFighterPose(
       f.rig,
       f.action,

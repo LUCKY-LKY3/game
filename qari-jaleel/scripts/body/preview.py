@@ -3,7 +3,7 @@ import sys, json, numpy as np, bpy, math
 d, rig, out = sys.argv[1:4]; views = sys.argv[4] if len(sys.argv) > 4 else 'front,q,side,back'
 focus = [float(x) for x in sys.argv[5:9]] if len(sys.argv) > 8 else None
 import os
-COL = dict(skin=(.50,.21,.08), shirt=(.05,.055,.07), trousers=(.09,.12,.18), cuffs=(.25,.28,.32), belt=(.05,.02,.01), loops=(.09,.12,.18), buckle=(.7,.4,.05), wrap=(.75,.78,.82), sole=(.03,.015,.008), straps=(.07,.03,.012), buttons=(.4,.35,.3), head=(.50,.21,.08), face=(.50,.21,.08), eye=(.8,.78,.74), brow=(.02,.015,.01))
+COL = dict(skin=(.50,.21,.08), shirt=(.05,.055,.07), trousers=(.09,.12,.18), cuffs=(.25,.28,.32), belt=(.05,.02,.01), loops=(.09,.12,.18), buckle=(.7,.4,.05), wrap=(.75,.78,.82), sole=(.03,.015,.008), straps=(.07,.03,.012), buttons=(.4,.35,.3), head=(.50,.21,.08), face=(.50,.21,.08), eye=(.8,.78,.74), brow=(.02,.015,.01), teeth=(.8,.75,.6))
 if '--clay' in sys.argv: COL = {k: (.45,.43,.42) for k in COL}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
