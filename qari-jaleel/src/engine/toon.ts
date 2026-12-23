@@ -50,18 +50,24 @@ export function celifyMaterial(m: THREE.MeshStandardMaterial) {
 }
 
 let inkMat: THREE.MeshBasicMaterial | null = null;
-function getInk(): THREE.MeshBasicMaterial {
-  if (inkMat) return inkMat;
+let inkVarMat: THREE.MeshBasicMaterial | null = null;
+/** `perVertex`: outline width comes from the geometry's `inkW` attribute (sculpted bodies) */
+function getInk(perVertex = false): THREE.MeshBasicMaterial {
+  if (perVertex ? inkVarMat : inkMat) return (perVertex ? inkVarMat : inkMat)!;
   const m = new THREE.MeshBasicMaterial({ color: '#1F120B', side: THREE.BackSide });
   m.onBeforeCompile = (shader) => {
+    if (perVertex) shader.vertexShader = 'attribute float inkW;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-      transformed += normalize(normal) * 0.016;`
+      transformed += normalize(normal) * ${perVertex ? 'inkW' : '0.016'};`
     );
+    // folded cloth: sit the hull a little further back so it only shows at real silhouettes
+    if (perVertex) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n      gl_Position = projectionMatrix * (mvPosition - vec4(0.0, 0.0, 0.022, 0.0));');
   };
-  m.customProgramCacheKey = () => 'ink1';
-  inkMat = m;
+  m.customProgramCacheKey = () => (perVertex ? 'inkV' : 'ink1');
+  if (perVertex) inkVarMat = m;
+  else inkMat = m;
   return m;
 }
 
@@ -98,7 +104,7 @@ export function stylizeCharacter(root: THREE.Object3D) {
     if (mat.side === THREE.DoubleSide || !mat.colorWrite || !mat.visible || mat.userData.noInk || mesh.userData.noInk) continue;
     if (!g.boundingSphere || (g.boundingSphere.radius < 0.1 && !mat.userData.forceInk)) continue;
     const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
-    const hull = skinned ? new THREE.SkinnedMesh(g, getInk()) : new THREE.Mesh(g, getInk());
+    const hull = skinned ? new THREE.SkinnedMesh((g.userData.inkHull as THREE.BufferGeometry | undefined) ?? g, getInk(!!g.attributes.inkW)) : new THREE.Mesh(g, getInk());
     if (skinned) {
       (hull as unknown as THREE.SkinnedMesh).bind(skinned.skeleton, skinned.bindMatrix);
       hull.frustumCulled = false;

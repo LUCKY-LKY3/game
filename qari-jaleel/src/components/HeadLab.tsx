@@ -38,11 +38,13 @@ export function HeadLab() {
       scene.add(rig.root);
       return { p, rig };
     });
+    (window as unknown as { __labRigs: unknown }).__labRigs = rigs.map((r) => r.rig); // debug: scripts read joint matrices
     const cols = rigs.length, rows = 2, cw = W / cols, ch = H / rows;
     const yaws = [0, Number(new URLSearchParams(window.location.search).get('yaw') ?? 0.7)]; // ?yaw= second row angle
     const camera = new THREE.PerspectiveCamera(24, cw / ch, 0.05, 20);
     let raf = 0;
     const draw = () => {
+      if ((window as unknown as { __labStop?: boolean }).__labStop) return;
       renderer.clear();
       rigs.forEach(({ p, rig }, c) => {
         {

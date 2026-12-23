@@ -10,6 +10,7 @@ export default defineConfig(() => {
   return {
     // Older iPhones: compile syntax down so Safari 15+ can run it
     build: { target: ['es2020', 'safari15', 'chrome90', 'firefox90'] },
+    assetsInclude: ['**/*.bin'], // sculpted bodies (src/assets/bodies), inlined with ?inline
     base: './', // relative URLs so the build works under any web path (GitHub Pages sub-folder, Netlify, Artifact)
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),

@@ -8,6 +8,7 @@ import {
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
 import { skinInPlace } from './skinRig';
+import { attachSculptedBody, hasSculptedBody } from './sculptedBody';
 import { applyMocap } from './mocap';
 import { mergeStatic } from './mergeStatic';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -906,15 +907,18 @@ function createStyledThighGeometry(style: LowerOutfitStyle): THREE.BufferGeometr
 }
 
 /** Anatomical bare lower leg (used for exposed ankles & Split Dhoti lower calves) */
-function createBareCalfGeometry(): THREE.BufferGeometry {
+function createBareCalfGeometry(underTrousers = false): THREE.BufferGeometry {
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0.055, -0.425), // ankle base
     new THREE.Vector2(0.061, -0.395), // sculpted ankle malleolus ridge
     new THREE.Vector2(0.056, -0.35),  // narrow Achilles taper
+    // inside a trouser leg the calf stays slim, or skin pokes through the cloth
+    ...(underTrousers ? [new THREE.Vector2(0.06, -0.26), new THREE.Vector2(0.062, 0.0)] : [
     new THREE.Vector2(0.074, -0.26),  // lower gastrocnemius
     new THREE.Vector2(0.095, -0.155), // calf muscle peak
     new THREE.Vector2(0.088, -0.06),  // upper calf
     new THREE.Vector2(0.08, 0.02),    // knee base
+    ]),
   ];
   const geo = new THREE.LatheGeometry(pts, 18);
   const pos = geo.attributes.position;
@@ -2270,7 +2274,7 @@ export function createFighterRig(
 
   // ── SEPARATE ARTICULATED LEGS (leftLegGroup & rightLegGroup) ───────────────
   const thighGeo = trackGeo(addTrouserFolds(createStyledThighGeometry(lowerOutfitStyle), 'thigh'));
-  const bareCalfGeo = trackGeo(createBareCalfGeometry());
+  const bareCalfGeo = trackGeo(createBareCalfGeometry(lowerOutfitStyle === 'rolled_trousers'));
   const clothCalfGeo = trackGeo(addTrouserFolds(createStyledCalfClothGeometry(lowerOutfitStyle), 'calf'));
   const kneeCreaseGeo = trackGeo(new THREE.TorusGeometry(0.088, 0.012, 8, 18));
   const ankleCreaseGeo = trackGeo(new THREE.TorusGeometry(0.079, 0.011, 8, 18));
@@ -2621,9 +2625,19 @@ export function createFighterRig(
       mergeStatic(j, keep, (g) => void trackGeo(g));
       keep.add(j);
     }
-    // Smooth skin test: Chet only for now (?skinall for everyone, ?skin=0 to compare with the rigid look)
     const q = typeof window !== 'undefined' ? window.location.search : '';
-    if ((profile.id === 'rebel_striker' || q.includes('skinall')) && !q.includes('skin=0')) {
+    // Sculpted one-piece body (Blender, scripts/body): Chet first. ?body=old shows the shape-built one.
+    if (hasSculptedBody(profile.id) && !q.includes('body=old')) {
+      const J = {
+        hips, torso, headGroup, leftShoulder: leftArm.shoulder, leftElbow: leftArm.elbow, rightShoulder: rightArm.shoulder, rightElbow: rightArm.elbow,
+        leftHip: leftLeg.hip, leftKnee: leftLeg.knee, rightHip: rightLeg.hip, rightKnee: rightLeg.knee,
+      };
+      const barriers = new Set<THREE.Object3D>([headGroup, strikeTrailGroup, ...sparkles, ...coverProps]);
+      const mat = attachSculptedBody(profile.id, root, J, barriers, effAniso);
+      if (mat) trackMat(mat);
+      shirtParts.length = bareParts.length = boxerParts.length = 0; // nothing left to toggle
+    } else if ((profile.id === 'rebel_striker' || q.includes('skinall')) && !q.includes('skin=0')) {
+      // Smooth skin on the shape-built body (?skinall for everyone, ?skin=0 to compare with the rigid look)
       const L = leftArm, R = rightArm, LL = leftLeg, RL = rightLeg;
       // anything that moves by itself stays rigid (the keep list minus outfit pieces that only toggle on/off)
       const barriers = new Set<THREE.Object3D>(keep);

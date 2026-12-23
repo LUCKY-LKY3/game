@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import chetBin from '../assets/bodies/chet/body.bin?inline';
+import chetColor from '../assets/bodies/chet/color.webp?inline';
+import chetNormal from '../assets/bodies/chet/normal.webp?inline';
+import { applyWarmRimHighlight, type ArticulatedFighterRig } from './fighterRig';
+
+/**
+ * Sculpted one-piece bodies made in Blender (scripts/body, first one: Chet, v1.0.147).
+ * body.bin holds the right half of the body (character's left, x >= 0) in the rig's root-local space with the
+ * arms in an A-pose; it is mirrored here and skinned to the joint groups the pose code already animates.
+ * One mesh, one material, one draw call (plus its ink outline).
+ */
+interface BodyAsset {
+  bin: string;
+  color: string;
+  normal: string;
+  /** shoulder z-rotation of the sculpt's A-pose */
+  aPose: number;
+}
+const BODIES: Record<string, BodyAsset> = {
+  rebel_striker: { bin: chetBin, color: chetColor, normal: chetNormal, aPose: 0.87 },
+};
+
+export const hasSculptedBody = (id: string) => id in BODIES;
+
+type RigJoints = Pick<
+  ArticulatedFighterRig,
+  'hips' | 'torso' | 'headGroup' | 'leftShoulder' | 'leftElbow' | 'rightShoulder' | 'rightElbow' | 'leftHip' | 'leftKnee' | 'rightHip' | 'rightKnee'
+>;
+
+const geoCache = new Map<string, THREE.BufferGeometry>();
+const texCache = new Map<string, THREE.Texture>();
+
+function decode(dataUrl: string): ArrayBuffer {
+  const s = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out.buffer;
+}
+
+function buildGeometry(dataUrl: string): THREE.BufferGeometry {
+  const buf = decode(dataUrl);
+  const dv = new DataView(buf);
+  const n = dv.getUint32(4, true);
+  const ni = dv.getUint32(8, true);
+  const lo = [0, 1, 2].map((i) => dv.getFloat32(12 + i * 4, true));
+  const size = [0, 1, 2].map((i) => dv.getFloat32(24 + i * 4, true));
+  let o = 36;
+  const u16 = (len: number) => {
+    const a = new Uint16Array(buf.slice(o, o + len * 2));
+    o += len * 2;
+    return a;
+  };
+  const p = u16(n * 3);
+  const uv = u16(n * 2);
+  const ix = u16(ni);
+  const nr = new Int8Array(buf, o, n * 3);
+  o += n * 3;
+  const si = new Uint8Array(buf, o, n * 4);
+  o += n * 4;
+  const sw = new Uint8Array(buf, o, n * 4);
+  o += n * 4;
+  const ik = new Uint8Array(buf, o, n);
+
+  const pos = new Float32Array(n * 6);
+  const nor = new Float32Array(n * 6);
+  const uvs = new Float32Array(n * 4);
+  const skI = new Uint16Array(n * 8);
+  const skW = new Float32Array(n * 8);
+  const ink = new Float32Array(n * 2);
+  const idx = new Uint16Array(ni * 2);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) {
+      const v = lo[c] + (p[i * 3 + c] / 65535) * size[c];
+      const q = nr[i * 3 + c] / 127;
+      const m = c === 0 ? -1 : 1;
+      pos[i * 3 + c] = v;
+      pos[(n + i) * 3 + c] = v * m;
+      nor[i * 3 + c] = q;
+      nor[(n + i) * 3 + c] = q * m;
+    }
+    ink[i] = ink[n + i] = (ik[i] / 255) * 0.02;
+    for (let c = 0; c < 2; c++) uvs[i * 2 + c] = uvs[(n + i) * 2 + c] = uv[i * 2 + c] / 65535;
+    for (let c = 0; c < 4; c++) {
+      const b = si[i * 4 + c];
+      skI[i * 4 + c] = b;
+      skI[(n + i) * 4 + c] = b >= 3 ? b + 4 : b; // limbs swap sides
+      skW[i * 4 + c] = skW[(n + i) * 4 + c] = sw[i * 4 + c] / 255;
+    }
+  }
+  for (let t = 0; t < ni; t += 3) {
+    idx[t] = ix[t];
+    idx[t + 1] = ix[t + 1];
+    idx[t + 2] = ix[t + 2];
+    idx[ni + t] = n + ix[t];
+    idx[ni + t + 1] = n + ix[t + 2];
+    idx[ni + t + 2] = n + ix[t + 1];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(skI, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(skW, 4));
+  g.setAttribute('inkW', new THREE.BufferAttribute(ink, 1)); // outline width, see toon.ts
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  // outline hull: skip trims that carry no ink (buttons, buckle, loops, collar skin)
+  const inked: number[] = [];
+  for (let t = 0; t < idx.length; t += 3) if (ink[idx[t]] > 0 && ink[idx[t + 1]] > 0 && ink[idx[t + 2]] > 0) inked.push(idx[t], idx[t + 1], idx[t + 2]);
+  const hull = new THREE.BufferGeometry();
+  for (const k of Object.keys(g.attributes)) hull.setAttribute(k, g.attributes[k]);
+  hull.setIndex(inked);
+  g.userData.inkHull = hull;
+  return g;
+}
+
+function texture(url: string, srgb: boolean, aniso: number): THREE.Texture {
+  let t = texCache.get(url);
+  if (!t) {
+    const tex = new THREE.Texture();
+    if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+    const img = new Image();
+    img.onload = () => {
+      tex.image = img;
+      tex.needsUpdate = true;
+    };
+    img.src = url;
+    texCache.set(url, tex);
+    t = tex;
+  }
+  t.anisotropy = aniso;
+  return t;
+}
+
+// start decoding the pictures at load time so a match never opens on an untextured body
+if (typeof Image !== 'undefined') for (const b of Object.values(BODIES)) { texture(b.color, true, 4); texture(b.normal, false, 4); }
+
+/**
+ * Swap the shape-built body for the sculpted one: removes every mesh hanging from the body joints
+ * (except `barriers`: head, props, trails, markers) and adds one skinned mesh under `root`.
+ */
+export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoints, barriers: Set<THREE.Object3D>, aniso: number): THREE.MeshStandardMaterial | null {
+  const asset = BODIES[id];
+  if (!asset) return null;
+  const bones = [j.hips, j.torso, j.headGroup, j.rightShoulder, j.rightElbow, j.rightHip, j.rightKnee, j.leftShoulder, j.leftElbow, j.leftHip, j.leftKnee];
+  const old: THREE.Object3D[] = [];
+  const walk = (o: THREE.Object3D) => {
+    if (barriers.has(o)) return;
+    if ((o as THREE.Mesh).isMesh) old.push(o);
+    else o.children.forEach(walk);
+  };
+  walk(j.hips);
+  old.forEach((o) => o.parent?.remove(o));
+
+  let geo = geoCache.get(id);
+  if (!geo) geoCache.set(id, (geo = buildGeometry(asset.bin)));
+  const mat = new THREE.MeshStandardMaterial({
+    map: texture(asset.color, true, aniso),
+    normalMap: texture(asset.normal, false, aniso),
+    normalScale: new THREE.Vector2(1.35, 1.35), // cel shading flattens folds, so push them
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  applyWarmRimHighlight(mat, 0.2);
+
+  // bind in the sculpt's A-pose, then put the arms back
+  const lz = j.leftShoulder.rotation.z;
+  const rz = j.rightShoulder.rotation.z;
+  j.leftShoulder.rotation.z = -asset.aPose;
+  j.rightShoulder.rotation.z = asset.aPose;
+  const mesh = new THREE.SkinnedMesh(geo, mat);
+  mesh.name = 'sculpted_body';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones as unknown as THREE.Bone[]), mesh.matrixWorld);
+  j.leftShoulder.rotation.z = lz;
+  j.rightShoulder.rotation.z = rz;
+  root.updateMatrixWorld(true);
+  return mat;
+}
