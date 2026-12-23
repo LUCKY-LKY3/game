@@ -14,6 +14,7 @@ import {
   PlayerInputState,
   SpeechBubbleState,
 } from '../types/game';
+import { settleBody } from './mocap';
 import { ArticulatedFighterRig, applyFighterPose } from './fighterRig';
 import { blendJoints, fidget, lookAt, newFidget, turnLead, type FidgetState } from './poseBlend';
 import { applyJiggle } from './jiggle';
@@ -2005,6 +2006,7 @@ export class AkharaCombatEngine {
     const strike = /^(lp|lp2|rp|kick|combo_finisher|sweep|axe_kick|back_elbow|throw|spinning|tornado|jump_kick|flying|dash|parry|sidestep|rage)/.test(act);
     const rate = locomotion ? 50 : strike ? 36 : act === 'hitstun' || act === 'knockdown' ? 28 : 13;
     blendJoints([r.bodyRoot, r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], dt, rate);
+    if (r.root.userData.bodyGround) settleBody(r); // the blended pose still has to rest on the floor
     turnLead(r.torso, r.headGroup, targetYaw - f.visualYaw);
     if (act === 'idle' || locomotion || act === 'block') {
       _arcLook.set(foe.x, 1.5, foe.z);

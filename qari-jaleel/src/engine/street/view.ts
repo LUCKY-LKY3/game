@@ -9,6 +9,7 @@ const _lookV = new THREE.Vector3();
 const _slamV = new THREE.Vector3();
 import { BrawlTargetEnemyHud, HudSnapshot } from '../../types/game';
 import { FIGHTING_STYLES } from '../../data/roster';
+import { settleBody } from '../mocap';
 import { applyFighterPose } from '../fighterRig';
 import { applyThugPose } from '../villageThugs';
 import { HeroRuntime, EnemyRuntime } from './types';
@@ -99,6 +100,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       // walking/running cycles need a fast follow or the lag would make the feet slide again
       const rate = act === 'walk_fwd' || act === 'walk_back' || act === 'sprint' ? 50 : HERO_MOVES[h.action] || act.startsWith('throw') || act === 'parry' || act.startsWith('sidestep') ? 36 : act === 'hitstun' || act === 'knockdown' ? 28 : 13;
       blendJoints([r.bodyRoot, r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], _dt, rate);
+      if (r.root.userData.bodyGround) settleBody(r); // the blended pose still has to rest on the floor
       turnLead(r.torso, r.headGroup, targetYaw - h.visualYaw);
       if (r.face) r.face.watch = null;
       const calm = act === 'idle' || act === 'walk_fwd' || act === 'walk_back' || act === 'block';

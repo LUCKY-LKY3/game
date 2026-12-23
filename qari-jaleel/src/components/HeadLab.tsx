@@ -12,7 +12,7 @@ export function HeadLab() {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = ref.current!;
-    const W = 1500, H = 760;
+    const [W, H] = (new URLSearchParams(window.location.search).get('sz') ?? '1500,760').split(',').map(Number); // ?sz=300,480 small and fast
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -53,7 +53,7 @@ export function HeadLab() {
           rig.celebrateKind = Number(q.get('cel') ?? 0);
           rig.celebrateGag = q.has('gag');
           rig.modest = q.has('modest');
-          applyFighterPose(rig, (q.get('action') as never) ?? 'idle', Number(q.get('phase') ?? 0), Number(q.get('t') ?? 0), 1, 0, 0, false, resolveFighterStyle(p));
+          applyFighterPose(rig, (q.get('action') as never) ?? 'idle', Number(q.get('phase') ?? 0), Number(q.get('t') ?? 0), 1, 0, 0, false, resolveFighterStyle(p), Number(q.get('vx') ?? 0));
         }
         if (!rig.mocap) { rig.torso.rotation.y = 0; rig.headGroup.rotation.set(0, 0, 0); }
         const headY = 1.9 * getCharacterBodySpec(p).heightScale;

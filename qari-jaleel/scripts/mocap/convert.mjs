@@ -235,6 +235,51 @@ for (const [name, file, gap] of [['walk', '035/35_01', 18], ['run', '016/16_35',
 const DROP = ['spin_2', 'hook_0', 'hook_3', 'cross_0'];
 for (const d of DROP) delete out[d];
 for (const k in sets) sets[k] = sets[k].filter((c) => !DROP.includes(c));
+// ── hits, falls and get-ups (hand-picked windows). The heading turns smoothly from the start of the clip to the
+// end, so a fall always ends lying along the fighter's own line and a get-up starts from that same line. ──
+function cutTurn(P, s, e, fs, fe, impact = null) {
+  let d = Math.atan2(fe.x, fe.z) - Math.atan2(fs.x, fs.z);
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const frames = [];
+  for (let f = s; f <= e; f++) {
+    const t = (f - s) / (e - s);
+    const fwd = fs.clone().applyAxisAngle(UP, d * t * t * (3 - 2 * t));
+    frames.push(solve(P[f], fwd));
+  }
+  for (let f = 1; f < frames.length; f++) frames[f].forEach((q, i) => { if (q.dot(frames[f - 1][i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w); });
+  return { loop: false, impact: impact === null ? null : +((impact - s) / (e - s)).toFixed(3), n: frames.length, q: frames.flatMap((fr) => fr.flatMap((q) => [q.x, q.y, q.z, q.w].map((x) => Math.round(x * 1000) / 1000))) };
+}
+{
+  // 'body' = lying: heading from the spine line. head -1: head points away from his front (on his back), +1: ahead
+  const spine = (p, head) => horiz(V(p.get('Hips'), p.get('LeftArm').clone().add(p.get('RightArm')).multiplyScalar(0.5))).multiplyScalar(head);
+  const add = (set, name, file, s, e, from, to, impact = null) => {
+    const P = sample(file);
+    const feet = (p) => horiz(V(p.get('Hips'), p.get('LeftFoot').clone().add(p.get('RightFoot')).multiplyScalar(0.5)));
+    const h = (f, k) => (k === 'hips' ? hipFwd(P[f]) : k === 'feet' ? feet(P[f]) : spine(P[f], k));
+    const fs = h(s, from), fe = h(e, to);
+    out[name] = cutTurn(P, s, e, fs, fe, impact);
+    (sets[set] ??= []).push(name);
+    let d = Math.atan2(fe.x, fe.z) - Math.atan2(fs.x, fs.z); d = Math.atan2(Math.sin(d), Math.cos(d));
+    report.push(`${name}: ${file} ${s}-${e} turn ${(d * 57.3).toFixed(0)}`);
+  };
+  add('hit_head', 'hit_reel', '104/104_13', 73, 88, 'hips', 'hips', 79);
+  add('hit_head', 'hit_recoil', '019/19_03', 46, 64, 'hips', 'hips', 56);
+  add('hit_head', 'hit_rock', '019/19_03', 91, 111, 'hips', 'hips', 101);
+  add('hit_back', 'hit_stagger', '104/104_13', 118, 134, 'hips', 'hips', 127);
+  add('hit_body', 'hit_fold', '104/104_13', 98, 114, 'hips', 'hips', 104);
+  add('hit_body', 'hit_buckle', '077/77_09', 53, 68, 'hips', 'hips', 60);
+  add('hit_back', 'hit_lurch', '104/104_13', 19, 36, 'hips', 'hips', 27);
+  add('fall_back', 'fall_flat', '090/90_18', 17, 40, 'hips', -1);
+  add('fall_back', 'fall_slip', '090/90_17', 86, 113, 'hips', -1);
+  add('fall_back', 'fall_spin', '090/90_16', 86, 122, 'hips', -1);
+  add('fall_front', 'fall_face', '090/90_16', 97, 122, 1, 1);
+  add('fall_front', 'fall_roll', '085/85_07', 149, 203, 'hips', 'hips');
+  add('rise_back', 'rise_sit', '085/85_07', 166, 203, -1, 'hips');
+  add('rise_back', 'rise_hand', '140/140_09', 71, 138, 'feet', 'hips');
+  add('rise_front', 'rise_push', '139/139_16', 52, 109, 1, 'hips');
+  add('rise_front', 'rise_knee', '140/140_01', 72, 125, 1, 'hips');
+  add('rise_spin', 'rise_turn', '139/139_16', 60, 109, -1, 'hips');
+}
 console.log(report.join('\n'));
 const ts = `// Generated from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free for any use;
 // created with funding from NSF EIA-0196217), BVH conversion by Bruce Hahne. Retargeted to the fighter rig:
@@ -243,7 +288,7 @@ export const MOCAP_FPS = ${FPS};
 export const MOCAP_JOINTS = ${JSON.stringify(JOINTS)} as const;
 export interface MocapClip { loop: boolean; impact: number | null; n: number; q: number[] }
 export const CHET_MOCAP: Record<string, MocapClip> = ${JSON.stringify(out)};
-/** strike action -> clip variants (one is picked at random each time the move starts) */
+/** action -> clip variants (one is picked at random each time the move starts) */
 export const CHET_MOCAP_SETS: Record<string, string[]> = ${JSON.stringify(sets)};
 `;
 fs.writeFileSync(process.argv[2] || 'chetMocap.ts', ts);

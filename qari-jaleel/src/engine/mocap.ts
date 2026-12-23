@@ -83,11 +83,244 @@ function kickLeg(clip: MocapClip): number {
   return leg;
 }
 
-/** Returns true if a mocap pose was applied (the caller then skips its procedural extras). */
-export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: number, time: number): boolean {
+// ── Hits, falls and get-ups (v1.0.150) ──────────────────────────────────────────────────────────────
+interface FallState {
+  fall: MocapClip;
+  rise: MocapClip | null; // null: the fall clip already rolls back up to his feet
+  phase: number;
+  stage: 'down' | 'rise' | 'ko';
+  t0: number; // KO clock / start of the get-up tail
+  u: number; // progress of the get-up (or of a roll)
+  front: boolean;
+  downAt: number; // knockdown phase at which he hit the floor (-1: still falling)
+  u0: number; // roll: how far it got in the air
+}
+interface HitState {
+  clip: MocapClip;
+  back: boolean; // struck from behind
+  phase: number;
+}
+// The knockdown timer stands still while he is in the air, so the fall itself runs on its own clock
+const FALL_TIME = 0.48; // seconds from the blow to lying down
+const FALL_END = 0.42; // at the latest he is down by this share of the knockdown
+const RISE_AT_END = 0.6; // how far the get-up is when he regains control; the rest plays out over the idle
+const TAIL = 0.42; // seconds for that rest (dropped the moment he does anything else)
+const KO_FALL = 0.62;
+const KO_CLIPS = ['fall_flat', 'fall_slip', 'fall_spin'];
+
+const lastPick: Record<string, string> = {};
+function pickFrom(key: string, set: string[]): string {
+  const want = forced?.split(',').find((c) => set.includes(c)); // ?mclip=fall_flat,rise_hand
+  if (want) return want;
+  const pool = set.length > 1 ? set.filter((c) => c !== lastPick[key]) : set;
+  return (lastPick[key] = pool[Math.floor(Math.random() * pool.length)]);
+}
+
+function startFall(front: boolean, ko: boolean, time: number): FallState {
+  const S = CHET_MOCAP_SETS;
+  const name = front ? (ko ? 'fall_face' : pickFrom('fall_front', S.fall_front)) : pickFrom('fall_back', ko ? KO_CLIPS : S.fall_back);
+  const riseSet = name === 'fall_roll' ? null : name === 'fall_spin' ? S.rise_spin : name === 'fall_face' ? S.rise_front : name === 'fall_slip' ? ['rise_sit'] : S.rise_back;
+  return {
+    fall: CHET_MOCAP[name],
+    rise: riseSet ? CHET_MOCAP[pickFrom('rise_' + name, riseSet)] : null,
+    phase: 0,
+    stage: ko ? 'ko' : 'down',
+    t0: time,
+    u: 0,
+    front: front || name === 'fall_spin',
+    downAt: -1,
+    u0: 0,
+  };
+}
+
+const _hx = new THREE.Vector3(1, 0, 0);
+const _hy = new THREE.Vector3(0, 1, 0);
+const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
+
+/** Poses the joints for being hit, falling, lying and getting up. Returns false when none of that is going on. */
+function applyDown(rig: ArticulatedFighterRig, action: string, phase: number, time: number, pushed: number): boolean {
+  const ud = rig.root.userData as { mcFall?: FallState | null; mcHit?: HitState | null; bodyGround?: boolean; mcAction?: string };
+  ud.bodyGround = false;
+  const head = rig.headGroup.rotation;
+
+  if (action === 'hitstun' || action === 'thrown') {
+    ud.mcFall = null;
+    let h = ud.mcHit;
+    if (!h || phase < h.phase - 0.05) {
+      const back = pushed > 0.3;
+      const key = back ? 'hit_back' : rig.hitKind === 1 ? 'hit_body' : 'hit_head';
+      h = ud.mcHit = { clip: CHET_MOCAP[pickFrom(key, CHET_MOCAP_SETS[key])], back, phase };
+    }
+    h.phase = phase;
+    // straight to the hardest part of the recoil, then recover toward the guard
+    const imp = h.clip.impact ?? 0.4;
+    const u = phase < 0.25 ? imp * (0.45 + 0.55 * easeOut(phase / 0.25)) : imp + ((phase - 0.25) / 0.75) * (1 - imp);
+    sample(h.clip, u, qa);
+    if (h.clip === CHET_MOCAP.hit_recoil || h.clip === CHET_MOCAP.hit_rock) {
+      // recorded being pulled by the arm: bring the arms half way back to his guard
+      sample(CHET_MOCAP.idle, time / (CHET_MOCAP.idle.n / 30), qi);
+      for (let j = 2; j < 6; j++) qa[j].slerp(qi[j], 0.55);
+    }
+    const toGuard = THREE.MathUtils.smoothstep(phase, 0.55, 1) * 0.75;
+    if (toGuard > 0) {
+      sample(CHET_MOCAP.idle, time / (CHET_MOCAP.idle.n / 30), qi);
+      for (let j = 0; j < N; j++) qa[j].slerp(qi[j], toGuard);
+    }
+    // the blow itself: chest snaps away from it (the head snap is keyed per hit location in fighterRig)
+    const snap = phase < 0.22 ? easeOut(phase / 0.22) : Math.pow(1 - (phase - 0.22) / 0.78, 1.6);
+    if (h.back) {
+      head.set(-0.35 * snap, 0, 0);
+    } else if (rig.hitKind === 1) {
+      qa[1].multiply(_tq.setFromAxisAngle(_hx, 0.32 * snap));
+    } else {
+      qa[1].multiply(_tq.setFromAxisAngle(_hy, (rig.hitKind === 3 ? 1 : -1) * 0.42 * snap));
+      qa[1].multiply(_tq.setFromAxisAngle(_hx, (h.clip === CHET_MOCAP.hit_reel ? -0.2 : -0.36) * snap));
+    }
+    return true;
+  }
+  ud.mcHit = null;
+
+  if (action === 'knockdown') {
+    let f = ud.mcFall;
+    if (!f || f.stage !== 'down' || phase < f.phase - 0.05) f = ud.mcFall = startFall(pushed > 0.3, false, time);
+    f.phase = phase;
+    if (!f.rise) {
+      if (phase < 0.03) f.u0 = Math.min(0.22, (time - f.t0) * 0.55);
+      f.u = f.u0 + phase * (0.84 - f.u0);
+      sample(f.fall, f.u, qa);
+      head.set(f.u < 0.4 ? 0.6 : 0.2, 0, 0); // tucked for the roll
+    } else {
+      const down = Math.min(1, Math.max(phase / FALL_END, (time - f.t0) / FALL_TIME));
+      sample(f.fall, down, qa);
+      if (down >= 1 && f.downAt < 0) f.downAt = phase;
+      if (f.downAt >= 0) {
+        // a beat on the floor, then up
+        const from = Math.min(0.6, f.downAt + 0.14);
+        f.u = Math.max(0, (phase - from) / (1 - from)) * RISE_AT_END;
+        const toRise = THREE.MathUtils.smoothstep(phase, from - 0.08, from + 0.08);
+        if (toRise > 0) {
+          sample(f.rise, f.u, qi);
+          for (let j = 0; j < N; j++) qa[j].slerp(qi[j], toRise);
+        }
+      }
+      const lie = THREE.MathUtils.smoothstep(down, 0.35, 0.9) * (1 - f.u / RISE_AT_END);
+      if (f.front) head.set(-0.5 * lie, 0.55 * lie, 0);
+      else head.set(0.45 * Math.sin(Math.min(1, down) * Math.PI) + 0.12 * lie + 0.15 * (1 - lie), 0.2 * lie, 0.1 * lie);
+    }
+    ud.bodyGround = true;
+    return true;
+  }
+
+  if (action === 'ko') {
+    let f = ud.mcFall;
+    if (!f) f = ud.mcFall = startFall(pushed > 0.3, true, time);
+    else if (f.stage !== 'ko') {
+      // finished off while already going down: carry on from there
+      f.t0 = f.stage === 'down' && f.rise ? Math.min(f.t0, time - (f.phase / FALL_END) * KO_FALL) : time;
+      if (!f.rise) f.fall = CHET_MOCAP.fall_face;
+      f.stage = 'ko';
+    }
+    const down = THREE.MathUtils.clamp((time - f.t0) / KO_FALL, 0, 1);
+    sample(f.fall, down, qa);
+    if (f.fall === CHET_MOCAP.fall_slip) {
+      // lands with his legs in the air: let them flop down
+      const flop = THREE.MathUtils.smoothstep(time - f.t0, KO_FALL * 0.95, KO_FALL + 0.4);
+      if (flop > 0) {
+        sample(CHET_MOCAP.fall_flat, 1, qi);
+        for (let j = 0; j < N; j++) qa[j].slerp(qi[j], flop);
+      }
+    }
+    const lie = THREE.MathUtils.smoothstep(down, 0.35, 0.9);
+    const loll = Math.sin(time * 1.7) * 0.07 * lie;
+    if (f.front) head.set(-0.4 * lie, 0.75 * lie + loll, 0);
+    else head.set(0.45 * Math.sin(down * Math.PI) + 0.08 * lie, 0.35 * lie + loll, 0.14 * lie);
+    ud.bodyGround = true;
+    return true;
+  }
+
+  // getting up: `wakeup` in Arcade, and the last part of it over the idle once he can act again
+  const f = ud.mcFall;
+  const moving = action.startsWith('walk') || action === 'sprint';
+  if (!f || f.stage === 'ko' || (action !== 'wakeup' && action !== 'idle' && !moving)) {
+    ud.mcFall = null;
+    return false;
+  }
+  if (f.stage === 'down') {
+    f.stage = 'rise';
+    f.t0 = time;
+    f.phase = f.u;
+  }
+  if (moving) return false; // already on the move: riseIntoStep blends the get-up into the walk
+  const k = action === 'wakeup' ? phase : THREE.MathUtils.clamp((time - f.t0) / TAIL, 0, 1);
+  f.u = Math.max(f.u, f.phase + (1 - f.phase) * k);
+  if (f.u >= 0.999) {
+    ud.mcFall = null;
+    if (action === 'idle') return false;
+  }
+  sample(f.rise ?? f.fall, f.u, qa);
+  const settle = THREE.MathUtils.smoothstep(k, 0.6, 1);
+  if (settle > 0) {
+    sample(CHET_MOCAP.idle, time / (CHET_MOCAP.idle.n / 30), qi);
+    for (let j = 0; j < N; j++) qa[j].slerp(qi[j], settle);
+  }
+  head.set(0.15 * (1 - k), 0, 0);
+  ud.bodyGround = true;
+  return true;
+}
+
+/** Walking or running off before the get-up is finished: he comes up into the stride instead of popping upright */
+function riseIntoStep(rig: ArticulatedFighterRig, time: number) {
+  const ud = rig.root.userData as { mcFall?: FallState | null; bodyGround?: boolean };
+  const f = ud.mcFall;
+  if (!f || f.stage !== 'rise') return;
+  const k = THREE.MathUtils.clamp((time - f.t0) / 0.3, 0, 1);
+  if (k >= 1) {
+    ud.mcFall = null;
+    return;
+  }
+  f.u = Math.max(f.u, f.phase + (1 - f.phase) * k);
+  sample(f.rise ?? f.fall, f.u, qi);
+  const w = 1 - THREE.MathUtils.smoothstep(k, 0.1, 1);
+  for (let j = 0; j < N; j++) qa[j].slerp(qi[j], w);
+  ud.bodyGround = true;
+}
+
+// What can touch the floor when he is not simply standing: joint, offset in its local space, radius
+const _bp = new THREE.Vector3();
+/** Rest the body on the floor by its lowest point (feet, knees, seat, back, elbows, hands or head) */
+export function settleBody(rig: ArticulatedFighterRig) {
+  const r = rig;
+  const pts: [THREE.Object3D, number, number, number, number][] = [
+    [r.headGroup, 0, 0.16, 0, 0.15],
+    [r.torso, 0, 0.36, 0, 0.17],
+    [r.torso, 0, 0.08, 0, 0.17],
+    [r.torso, 0.17, 0.42, 0, 0.09],
+    [r.torso, -0.17, 0.42, 0, 0.09],
+    [r.hips, 0, 0.02, 0, 0.18],
+    [r.leftElbow, 0, 0, 0, 0.055],
+    [r.rightElbow, 0, 0, 0, 0.055],
+    [r.leftElbow, 0, -0.35, 0, 0.08],
+    [r.rightElbow, 0, -0.35, 0, 0.08],
+    [r.leftKnee, 0, 0, 0, 0.08],
+    [r.rightKnee, 0, 0, 0, 0.08],
+  ];
+  r.bodyRoot.position.y = 0;
+  r.root.updateMatrixWorld(true);
+  const rootY = r.root.matrixWorld.elements[13];
+  let low = Infinity;
+  for (const [o, x, y, z, rad] of pts) low = Math.min(low, o.localToWorld(_bp.set(x, y, z)).y - rad);
+  for (const sp of (r.root.userData.solePoints as THREE.Object3D[] | undefined) ?? []) low = Math.min(low, sp.getWorldPosition(_bp).y);
+  r.bodyRoot.position.y = 0.006 - (low - rootY);
+}
+
+/** `pushed`: ground speed along his facing (> 0 = shoved forward, so the blow came from behind).
+ * Returns true if a mocap pose was applied (the caller then skips its procedural extras). */
+export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: number, time: number, pushed = 0): boolean {
   const C = CHET_MOCAP;
   if (action !== (rig.root.userData as { mcAction?: string }).mcAction && ACTIVE[action] === undefined) (rig.root.userData as { mcAction?: string }).mcAction = action;
-  if (action === 'idle') {
+  if (applyDown(rig, action, phase, time, pushed)) {
+    // hit, falling, lying or getting up
+  } else if (action === 'idle') {
     sample(C.idle, time / (C.idle.n / 30), qa);
   } else if (action === 'walk_fwd' || action === 'walk_back' || action === 'walk') {
     const ph = rig.gaitPhase ?? time * 11.5;
@@ -136,6 +369,7 @@ export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: nu
   } else {
     return false;
   }
+  if (action.startsWith('walk') || action === 'sprint') riseIntoStep(rig, time);
   const J = [rig.hips, rig.torso, rig.leftShoulder, rig.leftElbow, rig.rightShoulder, rig.rightElbow, rig.leftHip, rig.leftKnee, rig.rightHip, rig.rightKnee];
   for (let j = 0; j < N; j++) J[j].quaternion.copy(qa[j]);
   return true;

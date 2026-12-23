@@ -9,7 +9,7 @@ import {
 import { buildStylizedHead } from './stylizedHead';
 import { skinInPlace } from './skinRig';
 import { attachSculptedBody, attachSculptedHead, hasSculptedBody } from './sculptedBody';
-import { applyMocap } from './mocap';
+import { applyMocap, settleBody } from './mocap';
 import { animateFace, type FaceState } from './faceAnim';
 import { mergeStatic } from './mergeStatic';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -5429,7 +5429,7 @@ export function applyFighterPose(
   }
 
   // Motion capture (Chet test): recorded clips replace the keyed pose for idle/walk/run/strikes
-  const mocapped = !!rig.mocap && applyMocap(rig, action, phase, time);
+  const mocapped = !!rig.mocap && applyMocap(rig, action, phase, time, vx * facing);
 
   // Anticipation and follow-through on basic strikes: rock back before the swing, then twist through it
   if (!mocapped && (action === 'lp' || action === 'lp2' || action === 'rp' || action === 'kick' || action === 'combo_finisher')) {
@@ -5464,6 +5464,10 @@ export function applyFighterPose(
     ud.groundOfs = grounded && u2.wasGrounded ? target : THREE.MathUtils.lerp(ud.groundOfs ?? 0, target, 0.45);
     u2.wasGrounded = grounded;
     rig.bodyRoot.position.y = ud.groundOfs;
+    if (mocapped && rig.root.userData.bodyGround) {
+      settleBody(rig); // falling, lying, getting up: whatever part is lowest rests on the floor
+      ud.groundOfs = rig.bodyRoot.position.y;
+    }
   }
 
   // ── CRISP GROUNDED PER-FOOT CONTACT SHADOWS DIRECTLY BENEATH EACH SANDAL/BOOT ──
