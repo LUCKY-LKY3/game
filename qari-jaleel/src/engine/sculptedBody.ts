@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import chetBin from '../assets/bodies/chet/body.bin?inline';
 import chetColor from '../assets/bodies/chet/color.webp?inline';
 import chetNormal from '../assets/bodies/chet/normal.webp?inline';
+import chetHeadBin from '../assets/bodies/chet_head/body.bin?inline';
+import chetHeadColor from '../assets/bodies/chet_head/color.webp?inline';
+import chetHeadNormal from '../assets/bodies/chet_head/normal.webp?inline';
 import { applyWarmRimHighlight, type ArticulatedFighterRig } from './fighterRig';
 
 /**
@@ -16,9 +19,11 @@ interface BodyAsset {
   normal: string;
   /** shoulder z-rotation of the sculpt's A-pose */
   aPose: number;
+  /** sculpted head: same file format, everything rides the head joint */
+  head?: { bin: string; color: string; normal: string };
 }
 const BODIES: Record<string, BodyAsset> = {
-  rebel_striker: { bin: chetBin, color: chetColor, normal: chetNormal, aPose: 0.87 },
+  rebel_striker: { bin: chetBin, color: chetColor, normal: chetNormal, aPose: 0.87, head: { bin: chetHeadBin, color: chetHeadColor, normal: chetHeadNormal } },
 };
 
 export const hasSculptedBody = (id: string) => id in BODIES;
@@ -133,7 +138,7 @@ function texture(url: string, srgb: boolean, aniso: number): THREE.Texture {
 }
 
 // start decoding the pictures at load time so a match never opens on an untextured body
-if (typeof Image !== 'undefined') for (const b of Object.values(BODIES)) { texture(b.color, true, 4); texture(b.normal, false, 4); }
+if (typeof Image !== 'undefined') for (const b of Object.values(BODIES)) for (const a of b.head ? [b, b.head] : [b]) { texture(a.color, true, 4); texture(a.normal, false, 4); }
 
 /**
  * Swap the shape-built body for the sculpted one: removes every mesh hanging from the body joints
@@ -179,5 +184,27 @@ export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoint
   j.leftShoulder.rotation.z = lz;
   j.rightShoulder.rotation.z = rz;
   root.updateMatrixWorld(true);
+  return mat;
+}
+
+/** Replace the shape-built head (everything on the head joint except `keep`) with the sculpted one, if this fighter has one. Call at rest pose. */
+export function attachSculptedHead(id: string, root: THREE.Object3D, headGroup: THREE.Object3D, keep: THREE.Object3D, aniso: number): THREE.MeshStandardMaterial | null {
+  const asset = BODIES[id]?.head;
+  if (!asset) return null;
+  for (const o of [...headGroup.children]) if (o !== keep) headGroup.remove(o);
+  const key = `${id}_head`;
+  let geo = geoCache.get(key);
+  if (!geo) geoCache.set(key, (geo = buildGeometry(asset.bin)));
+  const mat = new THREE.MeshStandardMaterial({ map: texture(asset.color, true, aniso), normalMap: texture(asset.normal, false, aniso), roughness: 0.62, metalness: 0.02 });
+  applyWarmRimHighlight(mat, 0.2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sculpted_head';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  root.updateMatrixWorld(true);
+  // geometry is in root space: cancel the head joint's rest transform
+  mesh.matrix.multiplyMatrices(new THREE.Matrix4().copy(headGroup.matrixWorld).invert(), root.matrixWorld);
+  mesh.matrixAutoUpdate = false;
+  headGroup.add(mesh);
   return mat;
 }

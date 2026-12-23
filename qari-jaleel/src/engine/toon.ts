@@ -63,7 +63,7 @@ function getInk(perVertex = false): THREE.MeshBasicMaterial {
       transformed += normalize(normal) * ${perVertex ? 'inkW' : '0.016'};`
     );
     // folded cloth: sit the hull a little further back so it only shows at real silhouettes
-    if (perVertex) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n      gl_Position = projectionMatrix * (mvPosition - vec4(0.0, 0.0, 0.022, 0.0));');
+    if (perVertex) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n      gl_Position = projectionMatrix * (mvPosition - vec4(0.0, 0.0, 0.03, 0.0));');
   };
   m.customProgramCacheKey = () => (perVertex ? 'inkV' : 'ink1');
   if (perVertex) inkVarMat = m;
@@ -104,7 +104,7 @@ export function stylizeCharacter(root: THREE.Object3D) {
     if (mat.side === THREE.DoubleSide || !mat.colorWrite || !mat.visible || mat.userData.noInk || mesh.userData.noInk) continue;
     if (!g.boundingSphere || (g.boundingSphere.radius < 0.1 && !mat.userData.forceInk)) continue;
     const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
-    const hull = skinned ? new THREE.SkinnedMesh((g.userData.inkHull as THREE.BufferGeometry | undefined) ?? g, getInk(!!g.attributes.inkW)) : new THREE.Mesh(g, getInk());
+    const hull = skinned ? new THREE.SkinnedMesh((g.userData.inkHull as THREE.BufferGeometry | undefined) ?? g, getInk(!!g.attributes.inkW)) : new THREE.Mesh((g.userData.inkHull as THREE.BufferGeometry | undefined) ?? g, getInk(!!g.attributes.inkW));
     if (skinned) {
       (hull as unknown as THREE.SkinnedMesh).bind(skinned.skeleton, skinned.bindMatrix);
       hull.frustumCulled = false;

@@ -130,6 +130,15 @@ def cloth_base(P):
     d = smin(d, ellipsoid(P, (0.05, 1.30, 0.105), (0.055, 0.16, 0.032)), 0.03)
     return smin(d, shoulder_arm(P), 0.045)
 
+def neck_open(P):
+    """the collar opening: round hole plus a short front V (negative inside)"""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    neck_c = np.sqrt((x / 1.06) ** 2 + ((z + 0.004) / 0.98) ** 2)
+    hole_r = 0.098 + 0.60 * np.maximum(y - 1.735, 0)
+    hole = np.maximum(neck_c - hole_r, 1.60 - y)
+    vee = np.maximum(np.maximum(x - 0.42 * np.maximum(y - 1.555, 0), 1.555 - y), 0.02 - z)
+    return np.minimum(hole, vee)
+
 SLEEVE_T = 0.195  # sleeve ends this far down the arm
 def shirt(P):
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
@@ -147,7 +156,7 @@ def shirt(P):
     slv = smooth01(ta, 0.07, 0.13) * smooth01(x, 0.34, 0.40)
     d -= 0.0060 * slv * wrinkle(ta * 80 + 1.4 * np.arctan2(z, (P - S) @ B))
     d -= 0.0075 * side * smooth01(-np.abs(y - 1.36), -0.12, 0.0) * wrinkle(y * 34 + x * 24 + np.where(z > 0, 0, 2))
-    d = np.minimum(d, cloth_base(P) - 0.003)  # valleys never dip under the body
+    d = np.minimum(d, np.minimum(cloth_base(P) - 0.003, torso(P) - 0.004))  # valleys never dip under the body
     # ends: sleeve, hem inside the belt, V neck
     d = smax(d, ta - SLEEVE_T - 12 * np.maximum(0.37 - x, 0), 0.006)
     d = smax(d, 1.095 - y, 0.004)
@@ -157,11 +166,7 @@ def shirt(P):
         band = np.sqrt((np.maximum(np.abs(ta - t0) - 0.007, 0)) ** 2 + np.maximum(rad - g + 0.010, 0) ** 2) - 0.010
         d = smin(d, band, 0.003)
     # neckline: round at the back, a short open V at the front with a raised collar band
-    neck_c = np.sqrt((x / 1.06) ** 2 + ((z + 0.004) / 0.98) ** 2)
-    hole_r = 0.098 + 0.60 * np.maximum(y - 1.735, 0)
-    hole = np.maximum(neck_c - hole_r, 1.60 - y)
-    vee = np.maximum(np.maximum(x - 0.42 * np.maximum(y - 1.555, 0), 1.555 - y), 0.02 - z)
-    cut = np.minimum(hole, vee)
+    cut = neck_open(P)
     rim = np.maximum(np.abs(cut + 0.0) - 0.013, d - 0.0055)
     rim = np.maximum(rim, 1.545 - y)
     d = smin(d, rim, 0.003)

@@ -8,7 +8,7 @@ import {
 } from './faceSculptor';
 import { buildStylizedHead } from './stylizedHead';
 import { skinInPlace } from './skinRig';
-import { attachSculptedBody, hasSculptedBody } from './sculptedBody';
+import { attachSculptedBody, attachSculptedHead, hasSculptedBody } from './sculptedBody';
 import { applyMocap } from './mocap';
 import { mergeStatic } from './mergeStatic';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -2635,6 +2635,10 @@ export function createFighterRig(
       const barriers = new Set<THREE.Object3D>([headGroup, strikeTrailGroup, ...sparkles, ...coverProps]);
       const mat = attachSculptedBody(profile.id, root, J, barriers, effAniso);
       if (mat) trackMat(mat);
+      if (!q.includes('head=old')) {
+        const hm = attachSculptedHead(profile.id, root, headGroup, dizzyFaceGroup, effAniso);
+        if (hm) trackMat(hm);
+      }
       shirtParts.length = bareParts.length = boxerParts.length = 0; // nothing left to toggle
     } else if ((profile.id === 'rebel_striker' || q.includes('skinall')) && !q.includes('skin=0')) {
       // Smooth skin on the shape-built body (?skinall for everyone, ?skin=0 to compare with the rigid look)

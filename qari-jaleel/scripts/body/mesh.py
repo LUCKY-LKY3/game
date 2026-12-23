@@ -1,7 +1,9 @@
-"""Field -> high-poly triangle mesh (.npz per part). usage: mesh.py out_dir [voxel_scale] [part ...]"""
+"""Field -> high-poly triangle mesh (.npz per part). SCULPT=<module> picks the sculpt (default chet).
+usage: mesh.py out_dir [voxel_scale] [part ...]"""
 import sys, os, time, numpy as np
 from concurrent.futures import ProcessPoolExecutor
-import chet
+import importlib
+chet = importlib.import_module(os.environ.get("SCULPT", "chet"))
 def run(a):
     name, out, vs = a
     from skimage.measure import marching_cubes

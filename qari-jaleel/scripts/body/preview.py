@@ -3,7 +3,7 @@ import sys, json, numpy as np, bpy, math
 d, rig, out = sys.argv[1:4]; views = sys.argv[4] if len(sys.argv) > 4 else 'front,q,side,back'
 focus = [float(x) for x in sys.argv[5:9]] if len(sys.argv) > 8 else None
 import os
-COL = dict(skin=(.50,.21,.08), shirt=(.05,.055,.07), trousers=(.09,.12,.18), cuffs=(.25,.28,.32), belt=(.05,.02,.01), loops=(.09,.12,.18), buckle=(.7,.4,.05), wrap=(.75,.78,.82), sole=(.03,.015,.008), straps=(.07,.03,.012), buttons=(.4,.35,.3), head=(.50,.21,.08))
+COL = dict(skin=(.50,.21,.08), shirt=(.05,.055,.07), trousers=(.09,.12,.18), cuffs=(.25,.28,.32), belt=(.05,.02,.01), loops=(.09,.12,.18), buckle=(.7,.4,.05), wrap=(.75,.78,.82), sole=(.03,.015,.008), straps=(.07,.03,.012), buttons=(.4,.35,.3), head=(.50,.21,.08), face=(.50,.21,.08), eye=(.8,.78,.74), brow=(.02,.015,.01))
 if '--clay' in sys.argv: COL = {k: (.45,.43,.42) for k in COL}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -18,7 +18,7 @@ for f in sorted(os.listdir(d)):
     if not f.endswith('.npz'): continue
     n = f[:-4]; z = np.load(f'{d}/{f}'); p, t = z['p'], z['t']; c = COL.get(n, (.5,.5,.5))
     add(n, p, t, c); add(n+'_m', p*[-1,1,1], t[:, ::-1], c)
-for i, o in enumerate(json.load(open(rig))['apose_mesh']):
+for i, o in enumerate(json.load(open(rig))['apose_mesh'] if rig != 'none' else []):
     if o['own'] != 'head': continue
     v = np.array(o['v']).reshape(-1,3); t = np.array(o['idx'] if o['idx'] else range(len(v))).reshape(-1,3)
     h = o['col']; c = COL['head'] if h == 'ffffff' else tuple((int(h[k:k+2],16)/255)**2.2 for k in (0,2,4)); add(f'h{i}', v, t, c)
