@@ -1982,7 +1982,7 @@ export class AkharaCombatEngine {
       const dist = Math.hypot(gdx, gdz * 1.2);
       f.gaitSpeed = THREE.MathUtils.damp(f.gaitSpeed ?? 0, dt > 0 ? Math.min(dist / dt, 9) : 0, 10, dt);
       const back = act === 'walk_back' ? -1 : 1;
-      f.gaitPhase = ((f.gaitPhase ?? 0) + back * (dist / (act === 'sprint' ? 0.95 : 0.58)) * Math.PI) % (Math.PI * 200);
+      f.gaitPhase = ((f.gaitPhase ?? 0) + back * (dist / ((act === 'sprint' ? 0.95 : 0.58) * (f.rig.bodyBaseScale.y / 1.05))) * Math.PI) % (Math.PI * 200);
       f.rig.gaitPhase = f.gaitPhase;
       f.rig.gaitAmp = THREE.MathUtils.clamp(0.45 + (f.gaitSpeed ?? 0) * 0.22, 0.45, 1.25);
     }

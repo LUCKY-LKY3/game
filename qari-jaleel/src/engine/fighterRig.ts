@@ -27,6 +27,10 @@ export interface CharacterBodySpec {
   vTaper: number;       // 0.85 broad-waist -> 1.16 crisp athletic V-taper
 }
 
+const sculptedSpec = (u: number, headScale: number, shoulderMass: number): CharacterBodySpec => ({
+  heightScale: u, widthScale: u, depthScale: u, limbScale: u, headScale, shoulderMass, bellyBulge: 0, vTaper: 1.1,
+});
+
 export function getCharacterBodySpec(profile: FighterProfile): CharacterBodySpec {
   const buildScale = profile.appearance.buildScale || 1.0;
   const isPehelwan = profile.archetype === 'pehelwan' || buildScale >= 1.09;
@@ -47,70 +51,26 @@ export function getCharacterBodySpec(profile: FighterProfile): CharacterBodySpec
         vTaper: 1.26,
       };
 
+    // The other five wear Blender sculpts made for a uniformly scaled rig: height, head size, shoulder joint x / 0.362
     case 'rebel_tactician':
       // Jav: enormous, thick-armed lazy giant with a comically small head
-      return {
-        heightScale: 1.2,
-        widthScale: 1.34,
-        depthScale: 1.22,
-        bellyBulge: 0.05,
-        limbScale: 1.32,
-        headScale: 0.92,
-        shoulderMass: 1.28,
-        vTaper: 1.22,
-      };
+      return sculptedSpec(1.2, 0.98, 0.4896 / 0.362);
 
     case 'rebel_aviator':
-      // Saf: shorter, heavy Pehelwan build with wide shoulders & rounded belly
-      return {
-        heightScale: 0.93,
-        widthScale: 1.1,
-        depthScale: 1.12,
-        bellyBulge: 0.1,
-        limbScale: 1.12,
-        headScale: 1.14,
-        shoulderMass: 1.04,
-        vTaper: 0.94,
-      };
+      // Saf: shorter, heavy pehelwan with a proud belly
+      return sculptedSpec(0.93, 1.08, 0.4248 / 0.362);
 
     case 'rebel_enforcer':
-      // Jam: very tall, wiry and skinny speedster
-      return {
-        heightScale: 1.16,
-        widthScale: 0.7,
-        depthScale: 0.72,
-        bellyBulge: -0.06,
-        limbScale: 0.8,
-        headScale: 1.0,
-        shoulderMass: 0.92,
-        vTaper: 1.1,
-      };
+      // Jam: very tall, wiry speedster
+      return sculptedSpec(1.16, 1.0, 0.288 / 0.362);
 
     case 'qari_jaleel':
-      // Fady: tall, lean athletic silhouette with defined deltoids
-      return {
-        heightScale: 1.0,
-        widthScale: 0.82,
-        depthScale: 0.84,
-        bellyBulge: -0.02,
-        limbScale: 0.88,
-        headScale: 1.04,
-        shoulderMass: 1.0,
-        vTaper: 1.15,
-      };
+      // Fady: lean, upright gentleman
+      return sculptedSpec(1.0, 1.0, 0.324 / 0.362);
 
     case 'rebel_shadow':
-      // Immy: compact agile martial artist
-      return {
-        heightScale: 0.8,
-        widthScale: 0.82,
-        depthScale: 0.84,
-        bellyBulge: -0.02,
-        limbScale: 0.88,
-        headScale: 1.04,
-        shoulderMass: 0.96,
-        vTaper: 1.14,
-      };
+      // Immy: compact and stocky
+      return sculptedSpec(0.8, 0.98, 0.3744 / 0.362);
 
     default: {
       const s = buildScale;
@@ -1692,7 +1652,8 @@ export function createFighterRig(
   // Qari Jaleel's signature forged double-bladed battle axe strapped across his back!
   if (appearance.hasAxe) {
     const axeGroup = new THREE.Group();
-    axeGroup.position.set(0.02, 0.35, -0.255);
+    axeGroup.name = 'back_axe';
+    axeGroup.position.set(0.02, 0.35, -0.215);
     axeGroup.rotation.z = -0.58;
 
     const steelMat = trackMat(
@@ -2623,6 +2584,11 @@ export function createFighterRig(
       keep.add(kurtaFlaps.frontFlap);
       keep.add(kurtaFlaps.backFlap);
     }
+    const backAxe = torso.getObjectByName('back_axe');
+    if (backAxe) {
+      keep.add(backAxe); // stays its own object: the sculpted body replaces everything else on the torso
+      joints.push(backAxe);
+    }
     for (const j of joints) {
       keep.delete(j);
       mergeStatic(j, keep, (g) => void trackGeo(g));
@@ -2636,13 +2602,20 @@ export function createFighterRig(
         leftHip: leftLeg.hip, leftKnee: leftLeg.knee, rightHip: rightLeg.hip, rightKnee: rightLeg.knee,
       };
       const barriers = new Set<THREE.Object3D>([headGroup, strikeTrailGroup, ...sparkles, ...coverProps]);
-      const mat = attachSculptedBody(profile.id, root, J, barriers, effAniso);
-      if (mat) trackMat(mat);
+      if (backAxe) barriers.add(backAxe);
+      const sculpt = attachSculptedBody(profile.id, root, J, barriers, effAniso);
+      sculpt?.mats.forEach((m) => trackMat(m));
       if (!q.includes('head=old')) {
         const hm = attachSculptedHead(profile.id, root, headGroup, dizzyFaceGroup, effAniso);
         if (hm) trackMat(hm);
       }
-      shirtParts.length = bareParts.length = boxerParts.length = 0; // nothing left to toggle
+      // outfit swaps now switch whole sculpted bodies (Saf's flex, Immy's run)
+      shirtParts.length = bareParts.length = boxerParts.length = 0;
+      if (sculpt?.bare) {
+        shirtParts.push(sculpt.body);
+        bareParts.push(sculpt.bare);
+      }
+      if (sculpt?.boxers) boxerParts.push(sculpt.boxers);
     } else if ((profile.id === 'rebel_striker' || q.includes('skinall')) && !q.includes('skin=0')) {
       // Smooth skin on the shape-built body (?skinall for everyone, ?skin=0 to compare with the rigid look)
       const L = leftArm, R = rightArm, LL = leftLeg, RL = rightLeg;
@@ -2686,9 +2659,10 @@ export function createFighterRig(
     root.userData.solePoints = solePoints;
   }
 
-  // Motion-capture test: Chet only (?mocap=0 for the old keyed poses, ?mocapall for every hero)
+  // Motion capture: everyone with a sculpted body (?mocap=0 for the old keyed poses)
+  root.userData.fighterId = profile.id;
   const mq = typeof window !== 'undefined' ? window.location.search : '';
-  const useMocap = (profile.id === 'rebel_striker' || mq.includes('mocapall')) && !mq.includes('mocap=0');
+  const useMocap = (hasSculptedBody(profile.id) || mq.includes('mocapall')) && !mq.includes('mocap=0');
   return {
     mocap: useMocap,
     face: (headGroup.userData.face as FaceState | undefined) ?? null,

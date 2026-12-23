@@ -73,7 +73,8 @@ export default function App() {
         ...saved,
         name: syncedName,
         specialMoveName: syncedSpecial,
-        portraitFaceRect: saved.portraitFaceRect ?? s.portraitFaceRect,
+        portraitUrl: s.portraitUrl, // portraits are renders of the 3D fighters
+        portraitFaceRect: s.portraitFaceRect,
         faceTextureUrl: usesLegacyStarterCartoonFace ? undefined : saved.faceTextureUrl,
       };
     });

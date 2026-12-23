@@ -70,7 +70,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       const pushedBack = h.action === 'idle' && gdx * h.facing < 0;
       h.gaitBack = pushedBack;
       const back = h.action === 'walk_back' || pushedBack ? -1 : 1;
-      const strideLen = h.action === 'sprint' ? 0.95 : 0.58;
+      const strideLen = (h.action === 'sprint' ? 0.95 : 0.58) * (h.rig.bodyBaseScale.y / 1.05); // long legs, long steps
       h.gaitPhase = ((h.gaitPhase ?? 0) + back * (dist / strideLen) * Math.PI) % (Math.PI * 200);
       h.rig.gaitPhase = h.gaitPhase;
       h.rig.gaitAmp = THREE.MathUtils.clamp(0.45 + (h.gaitSpeed ?? 0) * 0.22, 0.45, 1.25);

@@ -13,7 +13,8 @@ export function HeadLab() {
   useEffect(() => {
     const el = ref.current!;
     const [W, H] = (new URLSearchParams(window.location.search).get('sz') ?? '1500,760').split(',').map(Number); // ?sz=300,480 small and fast
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const port = new URLSearchParams(window.location.search).has('port'); // ?port: one framed bust on a clear background (scripts/portraits.cjs)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: port, preserveDrawingBuffer: port });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.setSize(W, H);
@@ -21,7 +22,7 @@ export function HeadLab() {
     renderer.shadowMap.enabled = true;
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#3a2a22');
+    if (!port) scene.background = new THREE.Color('#3a2a22');
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.add(new THREE.HemisphereLight(0xffe6cc, 0x3b2214, 1.0));
@@ -39,7 +40,7 @@ export function HeadLab() {
       return { p, rig };
     });
     (window as unknown as { __labRigs: unknown }).__labRigs = rigs.map((r) => r.rig); // debug: scripts read joint matrices
-    const cols = rigs.length, rows = 2, cw = W / cols, ch = H / rows;
+    const cols = rigs.length, rows = port ? 1 : 2, cw = W / cols, ch = H / rows;
     const yaws = [0, Number(new URLSearchParams(window.location.search).get('yaw') ?? 0.7)]; // ?yaw= second row angle
     const camera = new THREE.PerspectiveCamera(24, cw / ch, 0.05, 20);
     let raf = 0;
@@ -59,7 +60,7 @@ export function HeadLab() {
         const headY = 1.9 * getCharacterBodySpec(p).heightScale;
         rigs.forEach(({ rig: o }) => (o.root.visible = o === rig));
         for (let r = 0; r < rows; r++) {
-          rig.root.rotation.y = yaws[r];
+          rig.root.rotation.y = yaws[port ? 1 : r];
           if (bodyView) {
             const hs = getCharacterBodySpec(p).heightScale;
             if (new URLSearchParams(window.location.search).has('mid')) {
@@ -70,8 +71,14 @@ export function HeadLab() {
               camera.lookAt(0, 0.98 * hs, 0);
             }
           } else {
-            camera.position.set(0, headY - 0.01, 1.35);
+            const far = Number(new URLSearchParams(window.location.search).get('far') ?? 1); // ?far=1.6 whole head
+            camera.position.set(0, headY - 0.01, 1.35 * far);
             camera.lookAt(0, headY - 0.01, 0);
+            if (port) {
+              const y = 1.91 * getCharacterBodySpec(p).heightScale;
+              camera.position.set(0.25, y + 0.02, 3.1);
+              camera.lookAt(0, y - 0.17, 0);
+            }
           }
           const x = c * cw, y = H - (r + 1) * ch;
           renderer.setViewport(x, y, cw, ch);

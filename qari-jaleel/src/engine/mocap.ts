@@ -44,11 +44,12 @@ const ACTIVE: Record<string, number> = {
   spinning_heel_kick: 0.1 / 0.38,
   axe_kick: 0.17 / 0.42,
 };
+const rawClip = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).has('clip') : false; // debug: ?clip=slash_0 plays a clip straight, phase 0..1
 const forced = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mclip') : null; // debug: ?mclip=hook_0
 
 /** A fresh random variant each time a strike starts (never the same one twice in a row) */
 function pickVariant(rig: ArticulatedFighterRig, action: string, phase: number): MocapClip | null {
-  const set = CHET_MOCAP_SETS[action];
+  const set = movesOf(rig).sets[action] ?? CHET_MOCAP_SETS[action];
   if (!set || !set.length) return null;
   if (forced && CHET_MOCAP[forced]) return CHET_MOCAP[forced];
   const ud = rig.root.userData as { mcAction?: string; mcPhase?: number; mcClip?: string; mcLast?: Record<string, string> };
@@ -62,6 +63,92 @@ function pickVariant(rig: ArticulatedFighterRig, action: string, phase: number):
   ud.mcPhase = phase;
   return CHET_MOCAP[ud.mcClip] ?? null;
 }
+
+/**
+ * Every fighter moves his own way (v1.0.151): his strikes, his walk, his stance. Anything not listed uses Chet's kung fu set.
+ * idle null = keep the keyed stance of his fighting style (they are full of character already).
+ */
+interface Moves {
+  idle: string | null;
+  idleRate?: number;
+  walk: string;
+  sets: Record<string, string[]>;
+}
+const CHET: Moves = { idle: 'idle', walk: 'walk', sets: CHET_MOCAP_SETS };
+const MOVES: Record<string, Moves> = {
+  // Fady, axe man and gentleman: open-handed fencing slaps, overhead chops, a lavish walk
+  qari_jaleel: {
+    idle: null,
+    walk: 'walk_posh',
+    sets: {
+      lp: ['slash_0', 'slash_1', 'jab_1', 'jab_2'],
+      lp2: ['slash_1', 'slash_2', 'chop_0', 'cross_1'],
+      rp: ['hammer_0', 'hammer_1', 'chop_1', 'chop_2'],
+      kick: ['kickb_1', 'kick_0', 'kick_2', 'kick_4'],
+      combo_finisher: ['hammer_0', 'hammer_1', 'hammer_2'],
+    },
+  },
+  // Saf, pehelwan: karate-strong straight blows, chops and hammer fists, a macho strut
+  rebel_aviator: {
+    idle: null,
+    walk: 'walk_macho',
+    sets: {
+      lp: ['reverse_0', 'reverse_1', 'chop_4', 'jab_0'],
+      lp2: ['reverse_1', 'reverse_2', 'chop_1'],
+      rp: ['chop_0', 'chop_2', 'hammer_1', 'hook_1'],
+      kick: ['kick_1', 'kick_3', 'kickb_2'],
+      combo_finisher: ['hammer_2', 'reverse_3', 'hammer_0'],
+    },
+  },
+  // Jav, lazy giant: slow haymakers and clubbing blows, trudges along
+  rebel_tactician: {
+    idle: null,
+    walk: 'walk_slow',
+    sets: {
+      lp: ['chop_4', 'hook_1', 'slash_1'],
+      lp2: ['hook_2', 'chop_1', 'bag_1'],
+      rp: ['hammer_0', 'hammer_2', 'upper_0'],
+      kick: ['kickb_1', 'kickb_2', 'kick_5'],
+      combo_finisher: ['hammer_1', 'hammer_2', 'hammer_0'],
+    },
+  },
+  // Jam, boxer: jabs, crosses, hooks and a lot of uppercuts, always bouncing
+  rebel_enforcer: {
+    idle: 'idle',
+    idleRate: 1.5,
+    walk: 'walk_bounce',
+    sets: {
+      lp: ['jab_0', 'jab_1', 'jab_2', 'jab_3'],
+      lp2: ['cross_1', 'cross_2', 'cross_3', 'hook_1', 'bag_1'],
+      rp: ['upper_0', 'upper_1', 'upper_2', 'bag_0', 'hook_2'],
+      kick: ['kick_2', 'kick_4', 'kick_6'],
+      combo_finisher: ['bag_0', 'rage_0', 'upper_1', 'upper_0'],
+    },
+  },
+  // Immy, kalari charmer: quick slaps, big kicks and spins, walks like he owns the street
+  rebel_shadow: {
+    idle: null,
+    walk: 'walk_cool',
+    sets: {
+      lp: ['slash_0', 'jab_0', 'jab_3', 'slash_1'],
+      lp2: ['slash_2', 'reverse_0', 'cross_2'],
+      rp: ['slash_2', 'upper_2', 'hook_1', 'chop_2'],
+      kick: ['kick_0', 'kick_1', 'kick_3', 'kick_5', 'kick_6', 'kickb_1', 'kickb_2'],
+      combo_finisher: ['slash_0', 'slash_1', 'slash_2'],
+      spinning_heel_kick: ['spin_0', 'spin_1', 'kickb_0'],
+    },
+  },
+};
+const movesOf = (rig: ArticulatedFighterRig): Moves => MOVES[(rig.root.userData as { fighterId?: string }).fighterId ?? ''] ?? CHET;
+/** his standing guard, or null when his stance is keyed */
+function sampleGuard(rig: ArticulatedFighterRig, time: number, out: THREE.Quaternion[]): boolean {
+  const m = movesOf(rig);
+  if (!m.idle) return false;
+  const c = CHET_MOCAP[m.idle];
+  sample(c, (time * (m.idleRate ?? 1)) / (c.n / 30), out);
+  return true;
+}
+const isKick = (rig: ArticulatedFighterRig) => /^(kick|spin|jump)/.test((rig.root.userData as { mcClip?: string }).mcClip ?? '');
 
 const KICKS = new Set(['kick', 'combo_finisher', 'spinning_heel_kick', 'axe_kick']);
 const IDENT = new THREE.Quaternion();
@@ -158,13 +245,11 @@ function applyDown(rig: ArticulatedFighterRig, action: string, phase: number, ti
     sample(h.clip, u, qa);
     if (h.clip === CHET_MOCAP.hit_recoil || h.clip === CHET_MOCAP.hit_rock) {
       // recorded being pulled by the arm: bring the arms half way back to his guard
-      sample(CHET_MOCAP.idle, time / (CHET_MOCAP.idle.n / 30), qi);
-      for (let j = 2; j < 6; j++) qa[j].slerp(qi[j], 0.55);
+      if (sampleGuard(rig, time, qi)) for (let j = 2; j < 6; j++) qa[j].slerp(qi[j], 0.55);
     }
     const toGuard = THREE.MathUtils.smoothstep(phase, 0.55, 1) * 0.75;
     if (toGuard > 0) {
-      sample(CHET_MOCAP.idle, time / (CHET_MOCAP.idle.n / 30), qi);
-      for (let j = 0; j < N; j++) qa[j].slerp(qi[j], toGuard);
+      if (sampleGuard(rig, time, qi)) for (let j = 0; j < N; j++) qa[j].slerp(qi[j], toGuard);
     }
     // the blow itself: chest snaps away from it (the head snap is keyed per hit location in fighterRig)
     const snap = phase < 0.22 ? easeOut(phase / 0.22) : Math.pow(1 - (phase - 0.22) / 0.78, 1.6);
@@ -260,8 +345,7 @@ function applyDown(rig: ArticulatedFighterRig, action: string, phase: number, ti
   sample(f.rise ?? f.fall, f.u, qa);
   const settle = THREE.MathUtils.smoothstep(k, 0.6, 1);
   if (settle > 0) {
-    sample(CHET_MOCAP.idle, time / (CHET_MOCAP.idle.n / 30), qi);
-    for (let j = 0; j < N; j++) qa[j].slerp(qi[j], settle);
+    if (sampleGuard(rig, time, qi)) for (let j = 0; j < N; j++) qa[j].slerp(qi[j], settle);
   }
   head.set(0.15 * (1 - k), 0, 0);
   ud.bodyGround = true;
@@ -287,9 +371,11 @@ function riseIntoStep(rig: ArticulatedFighterRig, time: number) {
 
 // What can touch the floor when he is not simply standing: joint, offset in its local space, radius
 const _bp = new THREE.Vector3();
+const GIRTH: Record<string, number> = { qari_jaleel: 0.88, rebel_aviator: 1.2, rebel_tactician: 1.5, rebel_enforcer: 0.9, rebel_shadow: 0.84 };
 /** Rest the body on the floor by its lowest point (feet, knees, seat, back, elbows, hands or head) */
 export function settleBody(rig: ArticulatedFighterRig) {
   const r = rig;
+  const g = GIRTH[(rig.root.userData as { fighterId?: string }).fighterId ?? ''] ?? 1; // how thick he is next to Chet
   const pts: [THREE.Object3D, number, number, number, number][] = [
     [r.headGroup, 0, 0.16, 0, 0.15],
     [r.torso, 0, 0.36, 0, 0.17],
@@ -308,7 +394,7 @@ export function settleBody(rig: ArticulatedFighterRig) {
   r.root.updateMatrixWorld(true);
   const rootY = r.root.matrixWorld.elements[13];
   let low = Infinity;
-  for (const [o, x, y, z, rad] of pts) low = Math.min(low, o.localToWorld(_bp.set(x, y, z)).y - rad);
+  for (const [o, x, y, z, rad] of pts) low = Math.min(low, o.localToWorld(_bp.set(x, y, z)).y - rad * g);
   for (const sp of (r.root.userData.solePoints as THREE.Object3D[] | undefined) ?? []) low = Math.min(low, sp.getWorldPosition(_bp).y);
   r.bodyRoot.position.y = 0.006 - (low - rootY);
 }
@@ -317,19 +403,20 @@ export function settleBody(rig: ArticulatedFighterRig) {
  * Returns true if a mocap pose was applied (the caller then skips its procedural extras). */
 export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: number, time: number, pushed = 0): boolean {
   const C = CHET_MOCAP;
+  const raw = rawClip ? C[new URLSearchParams(window.location.search).get('clip') ?? ''] : null;
   if (action !== (rig.root.userData as { mcAction?: string }).mcAction && ACTIVE[action] === undefined) (rig.root.userData as { mcAction?: string }).mcAction = action;
-  if (applyDown(rig, action, phase, time, pushed)) {
+  if (raw) sample(raw, phase, qa);
+  else if (applyDown(rig, action, phase, time, pushed)) {
     // hit, falling, lying or getting up
   } else if (action === 'idle') {
-    sample(C.idle, time / (C.idle.n / 30), qa);
+    if (!sampleGuard(rig, time, qa)) return false; // keyed stance
   } else if (action === 'walk_fwd' || action === 'walk_back' || action === 'walk') {
     const ph = rig.gaitPhase ?? time * 11.5;
-    sample(C.walk, ph / (Math.PI * 2), qa);
+    sample(C[movesOf(rig).walk], ph / (Math.PI * 2), qa);
     // slow shuffles ease toward the guard stance
     const amp = THREE.MathUtils.clamp(rig.gaitAmp ?? 1, 0, 1);
     if (amp < 1) {
-      sample(C.idle, time / (C.idle.n / 30), qi);
-      for (let j = 0; j < N; j++) qa[j].copy(qi[j].slerp(qa[j], amp));
+      if (sampleGuard(rig, time, qi)) for (let j = 0; j < N; j++) qa[j].copy(qi[j].slerp(qa[j], amp));
     }
   } else if (action === 'sprint') {
     sample(C.run, (rig.gaitPhase ?? time * 19) / (Math.PI * 2), qa);
@@ -338,7 +425,7 @@ export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: nu
     if (!clip) return false;
     const ar = ACTIVE[action];
     const imp = clip.impact ?? 0.5;
-    if (KICKS.has(action)) {
+    if (KICKS.has(action) && isKick(rig)) {
       // Stretched-out kicks: reach full extension at the active frame, HOLD it there, then recover
       const hold = 0.32; // share of the move spent posed at full stretch
       const u =

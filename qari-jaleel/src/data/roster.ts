@@ -188,7 +188,7 @@ export function createStarterRoster(): FighterProfile[] {
       nickname: 'The Rebel Axe',
       isCustom: false,
       archetype: 'pehelwan',
-      portraitUrl: 'src/assets/images/qari_jaleel_hero_1795104584255.jpg',
+      portraitUrl: 'src/assets/images/portrait_fady.jpg',
       portraitFaceRect: { cx: 0.505, cy: 0.315, size: 0.3 },
       appearance: {
         skinTone: '#BE7D4E',
@@ -214,7 +214,7 @@ export function createStarterRoster(): FighterProfile[] {
       nickname: 'Gold Aviator',
       isCustom: false,
       archetype: 'boxer',
-      portraitUrl: 'src/assets/images/rebel_aviator_boss_1795104578513.jpg',
+      portraitUrl: 'src/assets/images/portrait_saf.jpg',
       portraitFaceRect: { cx: 0.5, cy: 0.355, size: 0.42 },
       appearance: {
         skinTone: '#C8895C',
@@ -239,7 +239,7 @@ export function createStarterRoster(): FighterProfile[] {
       nickname: 'Sleepy Giant',
       isCustom: false,
       archetype: 'boxer',
-      portraitUrl: 'src/assets/images/rebel_glasses_tactician_1795104809936.jpg',
+      portraitUrl: 'src/assets/images/portrait_jav.jpg',
       portraitFaceRect: { cx: 0.502, cy: 0.222, size: 0.22 },
       appearance: {
         skinTone: '#C58657',
@@ -264,7 +264,7 @@ export function createStarterRoster(): FighterProfile[] {
       nickname: 'Red Lungi',
       isCustom: false,
       archetype: 'striker',
-      portraitUrl: 'src/assets/images/rebel_left_bald_1795104569340.jpg',
+      portraitUrl: 'src/assets/images/portrait_jam.jpg',
       portraitFaceRect: { cx: 0.502, cy: 0.205, size: 0.23 },
       appearance: {
         skinTone: '#C48456',
@@ -289,7 +289,7 @@ export function createStarterRoster(): FighterProfile[] {
       nickname: 'Stone Cold',
       isCustom: false,
       archetype: 'kicker',
-      portraitUrl: 'src/assets/images/rebel_center_bald_1795104619931.jpg',
+      portraitUrl: 'src/assets/images/portrait_chet.jpg',
       portraitFaceRect: { cx: 0.505, cy: 0.215, size: 0.23 },
       appearance: {
         skinTone: '#BD7E50',
@@ -315,7 +315,7 @@ export function createStarterRoster(): FighterProfile[] {
       nickname: 'The Enforcer',
       isCustom: false,
       archetype: 'pehelwan',
-      portraitUrl: 'src/assets/images/rebel_right_bald_1795104552522.jpg',
+      portraitUrl: 'src/assets/images/portrait_immy.jpg',
       portraitFaceRect: { cx: 0.595, cy: 0.375, size: 0.43 },
       appearance: {
         skinTone: '#AE6F43',

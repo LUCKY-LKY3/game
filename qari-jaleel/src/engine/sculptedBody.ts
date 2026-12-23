@@ -1,10 +1,50 @@
 import * as THREE from 'three';
+import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import chetBin from '../assets/bodies/chet/body.bin?inline';
-import chetColor from '../assets/bodies/chet/color.webp?inline';
-import chetNormal from '../assets/bodies/chet/normal.webp?inline';
 import chetHeadBin from '../assets/bodies/chet_head/body.bin?inline';
+import chetColor from '../assets/bodies/chet/color.webp?inline';
 import chetHeadColor from '../assets/bodies/chet_head/color.webp?inline';
+import chetNormal from '../assets/bodies/chet/normal.webp?inline';
 import chetHeadNormal from '../assets/bodies/chet_head/normal.webp?inline';
+import fadyBin from '../assets/bodies/fady/body.bin?inline';
+import fadyHeadBin from '../assets/bodies/fady_head/body.bin?inline';
+import fadyColor from '../assets/bodies/fady/color.webp?inline';
+import fadyHeadColor from '../assets/bodies/fady_head/color.webp?inline';
+import fadyNormal from '../assets/bodies/fady/normal.webp?inline';
+import fadyHeadNormal from '../assets/bodies/fady_head/normal.webp?inline';
+import safBin from '../assets/bodies/saf/body.bin?inline';
+import safHeadBin from '../assets/bodies/saf_head/body.bin?inline';
+import safColor from '../assets/bodies/saf/color.webp?inline';
+import safHeadColor from '../assets/bodies/saf_head/color.webp?inline';
+import safNormal from '../assets/bodies/saf/normal.webp?inline';
+import safHeadNormal from '../assets/bodies/saf_head/normal.webp?inline';
+import javBin from '../assets/bodies/jav/body.bin?inline';
+import javHeadBin from '../assets/bodies/jav_head/body.bin?inline';
+import javColor from '../assets/bodies/jav/color.webp?inline';
+import javHeadColor from '../assets/bodies/jav_head/color.webp?inline';
+import javNormal from '../assets/bodies/jav/normal.webp?inline';
+import javHeadNormal from '../assets/bodies/jav_head/normal.webp?inline';
+import jamBin from '../assets/bodies/jam/body.bin?inline';
+import jamHeadBin from '../assets/bodies/jam_head/body.bin?inline';
+import jamColor from '../assets/bodies/jam/color.webp?inline';
+import jamHeadColor from '../assets/bodies/jam_head/color.webp?inline';
+import jamNormal from '../assets/bodies/jam/normal.webp?inline';
+import jamHeadNormal from '../assets/bodies/jam_head/normal.webp?inline';
+import immyBin from '../assets/bodies/immy/body.bin?inline';
+import immyHeadBin from '../assets/bodies/immy_head/body.bin?inline';
+import immyColor from '../assets/bodies/immy/color.webp?inline';
+import immyHeadColor from '../assets/bodies/immy_head/color.webp?inline';
+import immyNormal from '../assets/bodies/immy/normal.webp?inline';
+import immyHeadNormal from '../assets/bodies/immy_head/normal.webp?inline';
+import safBareBin from '../assets/bodies/saf_bare/body.bin?inline';
+import safBareColor from '../assets/bodies/saf_bare/color.webp?inline';
+import safBareNormal from '../assets/bodies/saf_bare/normal.webp?inline';
+import immyBareBin from '../assets/bodies/immy_bare/body.bin?inline';
+import immyBareColor from '../assets/bodies/immy_bare/color.webp?inline';
+import immyBareNormal from '../assets/bodies/immy_bare/normal.webp?inline';
+import immyBoxersBin from '../assets/bodies/immy_boxers/body.bin?inline';
+import immyBoxersColor from '../assets/bodies/immy_boxers/color.webp?inline';
+import immyBoxersNormal from '../assets/bodies/immy_boxers/normal.webp?inline';
 import { newFaceState } from './faceAnim';
 import { applyWarmRimHighlight, type ArticulatedFighterRig } from './fighterRig';
 
@@ -21,10 +61,25 @@ interface BodyAsset {
   /** shoulder z-rotation of the sculpt's A-pose */
   aPose: number;
   /** sculpted head: same file format, everything rides the head joint */
-  head?: { bin: string; color: string; normal: string };
+  head?: Skin;
+  /** joints the sculpt was fitted to (bodyRoot-local x); rig scale is uniform for these, see getCharacterBodySpec */
+  rig?: { shoulderX: number; hipX: number };
+  /** outfit without the shirt / clothes, and Immy's heart boxers */
+  bare?: Skin;
+  boxers?: Skin;
+}
+interface Skin {
+  bin: string;
+  color: string;
+  normal: string;
 }
 const BODIES: Record<string, BodyAsset> = {
   rebel_striker: { bin: chetBin, color: chetColor, normal: chetNormal, aPose: 0.87, head: { bin: chetHeadBin, color: chetHeadColor, normal: chetHeadNormal } },
+  qari_jaleel: { ...{ bin: fadyBin, color: fadyColor, normal: fadyNormal }, aPose: 0.87, rig: { shoulderX: 0.3240, hipX: 0.1262 }, head: { bin: fadyHeadBin, color: fadyHeadColor, normal: fadyHeadNormal } },
+  rebel_aviator: { ...{ bin: safBin, color: safColor, normal: safNormal }, aPose: 0.87, rig: { shoulderX: 0.4248, hipX: 0.1783 }, head: { bin: safHeadBin, color: safHeadColor, normal: safHeadNormal }, bare: { bin: safBareBin, color: safBareColor, normal: safBareNormal } },
+  rebel_tactician: { ...{ bin: javBin, color: javColor, normal: javNormal }, aPose: 0.87, rig: { shoulderX: 0.4896, hipX: 0.1783 }, head: { bin: javHeadBin, color: javHeadColor, normal: javHeadNormal } },
+  rebel_enforcer: { ...{ bin: jamBin, color: jamColor, normal: jamNormal }, aPose: 0.87, rig: { shoulderX: 0.2880, hipX: 0.1097 }, head: { bin: jamHeadBin, color: jamHeadColor, normal: jamHeadNormal } },
+  rebel_shadow: { ...{ bin: immyBin, color: immyColor, normal: immyNormal }, aPose: 0.87, rig: { shoulderX: 0.3744, hipX: 0.1454 }, head: { bin: immyHeadBin, color: immyHeadColor, normal: immyHeadNormal }, bare: { bin: immyBareBin, color: immyBareColor, normal: immyBareNormal }, boxers: { bin: immyBoxersBin, color: immyBoxersColor, normal: immyBoxersNormal } },
 };
 
 export const hasSculptedBody = (id: string) => id in BODIES;
@@ -41,7 +96,7 @@ function decode(dataUrl: string): ArrayBuffer {
   const s = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out.buffer;
+  return unzlibSync(out).slice().buffer as ArrayBuffer; // packed by build.py
 }
 
 function buildGeometry(dataUrl: string): THREE.BufferGeometry {
@@ -177,13 +232,13 @@ function texture(url: string, srgb: boolean, aniso: number): THREE.Texture {
 }
 
 // start decoding the pictures at load time so a match never opens on an untextured body
-if (typeof Image !== 'undefined') for (const b of Object.values(BODIES)) for (const a of b.head ? [b, b.head] : [b]) { texture(a.color, true, 4); texture(a.normal, false, 4); }
+if (typeof Image !== 'undefined') for (const b of Object.values(BODIES)) for (const a of [b, b.head, b.bare, b.boxers]) if (a) { texture(a.color, true, 4); texture(a.normal, false, 4); }
 
 /**
  * Swap the shape-built body for the sculpted one: removes every mesh hanging from the body joints
  * (except `barriers`: head, props, trails, markers) and adds one skinned mesh under `root`.
  */
-export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoints, barriers: Set<THREE.Object3D>, aniso: number): THREE.MeshStandardMaterial | null {
+export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoints, barriers: Set<THREE.Object3D>, aniso: number): { mats: THREE.MeshStandardMaterial[]; body: THREE.Object3D; bare: THREE.Object3D | null; boxers: THREE.Object3D | null } | null {
   const asset = BODIES[id];
   if (!asset) return null;
   const bones = [j.hips, j.torso, j.headGroup, j.rightShoulder, j.rightElbow, j.rightHip, j.rightKnee, j.leftShoulder, j.leftElbow, j.leftHip, j.leftKnee];
@@ -195,35 +250,51 @@ export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoint
   };
   walk(j.hips);
   old.forEach((o) => o.parent?.remove(o));
-
-  let geo = geoCache.get(id);
-  if (!geo) geoCache.set(id, (geo = buildGeometry(asset.bin)));
-  const mat = new THREE.MeshStandardMaterial({
-    map: texture(asset.color, true, aniso),
-    normalMap: texture(asset.normal, false, aniso),
-    normalScale: new THREE.Vector2(1.35, 1.35), // cel shading flattens folds, so push them
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  applyWarmRimHighlight(mat, 0.2);
+  if (asset.rig) {
+    j.leftShoulder.position.x = -asset.rig.shoulderX;
+    j.rightShoulder.position.x = asset.rig.shoulderX;
+    j.leftHip.position.x = -asset.rig.hipX;
+    j.rightHip.position.x = asset.rig.hipX;
+  }
 
   // bind in the sculpt's A-pose, then put the arms back
   const lz = j.leftShoulder.rotation.z;
   const rz = j.rightShoulder.rotation.z;
   j.leftShoulder.rotation.z = -asset.aPose;
   j.rightShoulder.rotation.z = asset.aPose;
-  const mesh = new THREE.SkinnedMesh(geo, mat);
-  mesh.name = 'sculpted_body';
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  root.add(mesh);
   root.updateMatrixWorld(true);
-  mesh.bind(new THREE.Skeleton(bones as unknown as THREE.Bone[]), mesh.matrixWorld);
+  const skeleton = new THREE.Skeleton(bones as unknown as THREE.Bone[]);
+  const mats: THREE.MeshStandardMaterial[] = [];
+  const add = (a: Skin, key: string, visible: boolean) => {
+    let geo = geoCache.get(key);
+    if (!geo) geoCache.set(key, (geo = buildGeometry(a.bin)));
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture(a.color, true, aniso),
+      normalMap: texture(a.normal, false, aniso),
+      normalScale: new THREE.Vector2(1.35, 1.35), // cel shading flattens folds, so push them
+      roughness: 0.78,
+      metalness: 0.02,
+    });
+    applyWarmRimHighlight(mat, 0.2);
+    mats.push(mat);
+    const mesh = new THREE.SkinnedMesh(geo, mat);
+    mesh.name = 'sculpted_' + key;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.visible = visible;
+    root.add(mesh);
+    mesh.updateMatrixWorld(true);
+    mesh.bind(skeleton, mesh.matrixWorld);
+    return mesh;
+  };
+  const body = add(asset, id, true);
+  const bare = asset.bare ? add(asset.bare, id + '_bare', false) : null;
+  const boxers = asset.boxers ? add(asset.boxers, id + '_boxers', false) : null;
   j.leftShoulder.rotation.z = lz;
   j.rightShoulder.rotation.z = rz;
   root.updateMatrixWorld(true);
-  return mat;
+  return { mats, body, bare, boxers };
 }
 
 /** Replace the shape-built head (everything on the head joint except `keep`) with the sculpted one, if this fighter has one. Call at rest pose. */

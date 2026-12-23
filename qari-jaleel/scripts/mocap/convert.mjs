@@ -99,8 +99,9 @@ const rotY = (v, ang) => v.clone().applyAxisAngle(UP, -ang);
 
 // ── punches: hand-speed peaks, classified straight / hook / uppercut, lead / rear ──
 const punchFiles = ['014/14_01', '014/14_02', '014/14_03', '013/13_17', '013/13_18', '015/15_13', '017/17_10', '080/80_10', '111/111_19', '113/113_13', '141/141_14', '086/86_01'];
-const punches = [];
-for (const file of punchFiles) {
+const punches = [], punches2 = []; // punches2: other styles (sword play, chops, angry swings, heavy bag)
+const punchFiles2 = ['002/02_05', '002/02_07', '002/02_08', '002/02_09', '079/79_08', '056/56_04', '056/56_05', '056/56_06', '086/86_04', '086/86_05', '086/86_08', '076/76_01'];
+for (const [file, into] of [...punchFiles.map((f) => [f, punches]), ...punchFiles2.map((f) => [f, punches2])]) {
   let P;
   try { P = sample(file); } catch { report.push('skip ' + file); continue; }
   const chest = (p) => p.get('LeftArm').clone().add(p.get('RightArm')).multiplyScalar(0.5);
@@ -135,7 +136,7 @@ for (const file of punchFiles) {
       // quality: other hand stays home, body upright
       const o = s === 'Left' ? 'Right' : 'Left';
       const otherMove = V(P[f - 5].get(o + 'Hand'), P[imp].get(o + 'Hand')).length() / R;
-      punches.push({ file, P, s, f, imp, heading, kind, lead, score: d.length() / R - otherMove * 1.5 });
+      into.push({ file, P, s, f, imp, heading, kind, lead, score: d.length() / R - otherMove * 1.5 });
       last = f;
     }
   }
@@ -163,8 +164,9 @@ report.push(`punch candidates: ${punches.length} (straight ${punches.filter((c) 
 
 // ── kicks: foot-height peaks; spins detected by hip rotation ──
 const kickFiles = ['135/135_04', '135/135_07', '135/135_11', '086/86_06', '086/86_01', '113/113_13', '141/141_14', '111/111_19', '088/88_06', '087/87_01', '090/90_05', '090/90_06'];
-const kicks = [];
-for (const file of kickFiles) {
+const kicks = [], kicks2 = [];
+const kickFiles2 = ['074/74_03', '074/74_04', '074/74_05', '074/74_06', '090/90_07', '086/86_08', '086/86_04', '002/02_05'];
+for (const [file, into] of [...kickFiles.map((f) => [f, kicks]), ...kickFiles2.map((f) => [f, kicks2])]) {
   let P;
   try { P = sample(file); } catch { report.push('skip ' + file); continue; }
   const L = legLenOf(P[0]);
@@ -190,7 +192,7 @@ for (const file of kickFiles) {
       const heading = horiz(V(P[pk].get(o + 'Foot'), P[pk].get(sd + 'Foot')));
       // front kick: foot travels straight forward; else roundhouse/side
       const kind = spin ? 'spin' : air ? 'jump' : 'kick';
-      kicks.push({ file, P, sd, s: Math.max(0, s - 3), e: Math.min(P.length - 1, e + 3), pk, heading, kind, score: h / L - (air && !spin ? 0.3 : 0) });
+      into.push({ file, P, sd, s: Math.max(0, s - 3), e: Math.min(P.length - 1, e + 3), pk, heading, kind, score: h / L - (air && !spin ? 0.3 : 0) });
       last = pk;
     }
   }
@@ -215,8 +217,27 @@ sets.spinning_heel_kick.push(...(spinKicks.length ? spinKicks : normalKicks.slic
 sets.axe_kick.push(...normalKicks.slice(0, 2));
 report.push(`kick candidates: ${kicks.length} (kick ${kicks.filter((k) => k.kind === 'kick').length}, spin ${kicks.filter((k) => k.kind === 'spin').length}, jump ${kicks.filter((k) => k.kind === 'jump').length})`);
 
+// ── the other fighters' own strikes ──
+const P2 = (kind, files, lead) => punches2.filter((c) => (!kind || c.kind === kind) && (!files || files.some((f) => c.file.includes(f))) && (lead === undefined || c.lead === lead));
+const extra = {
+  bag: take(P2(null, ['79_08']), 5, 'bag'),
+  rage: take(P2(null, ['56_04', '56_05', '56_06']), 5, 'rage'),
+  chop: take(P2(null, ['86_04', '86_05', '86_08']), 5, 'chop'),
+  kickb: takeK(kicks2, 6, 'kickb'),
+};
+// hand-picked: karate reverse punches, two-handed overhead chops and fencing slashes (heading = where the hands go at impact)
+for (const [name, file, s, imp, e] of [
+  ['reverse_0', '002/02_05', 38, 52, 64], ['reverse_1', '002/02_05', 160, 172, 188], ['reverse_2', '002/02_05', 296, 306, 318], ['reverse_3', '002/02_05', 346, 354, 368],
+  ['hammer_0', '002/02_07', 30, 47, 66], ['hammer_1', '002/02_07', 90, 106, 126], ['hammer_2', '002/02_07', 148, 164, 184],
+  ['slash_0', '002/02_08', 48, 63, 82], ['slash_1', '002/02_08', 120, 136, 152], ['slash_2', '002/02_08', 190, 208, 218],
+]) {
+  const P = sample(file), p = P[imp], mid = p.get('LeftHand').clone().add(p.get('RightHand')).multiplyScalar(0.5);
+  const ext = (sd) => p.get(sd + 'Arm').distanceTo(p.get(sd + 'Hand')), sd = ext('Left') > ext('Right') ? 'Left' : 'Right';
+  out[name] = cut(P, s, e, file.endsWith('05') ? horiz(V(p.get(sd + 'Arm'), p.get(sd + 'Hand'))) : horiz(V(p.get('Hips'), mid)), { impact: imp });
+}
+report.push('extra ' + JSON.stringify(extra));
 // ── gait cycles ──
-for (const [name, file, gap] of [['walk', '035/35_01', 18], ['run', '016/16_35', 10]]) {
+for (const [name, file, gap] of [['walk', '035/35_01', 18], ['run', '016/16_35', 10], ['walk_bounce', '132/132_42', 14]]) {
   const P = sample(file);
   const y = P.map((p) => p.get('LeftFoot').y);
   const minY = Math.min(...y);
@@ -231,8 +252,17 @@ for (const [name, file, gap] of [['walk', '035/35_01', 18], ['run', '016/16_35',
   out[name] = cut(P, s, e - 1, fwd, { loop: true });
   report.push(`${name}: contacts ${contacts.join(',')} -> cycle ${s}-${e} (${e - s} frames)`);
 }
+// characterful walks: hand-picked cycle, heading follows the hips' own path (these takes wander in a figure eight)
+for (const [name, file, s0, e0] of [['walk_posh', '091/91_11', 106, 149], ['walk_macho', '091/91_33', 167, 221], ['walk_slow', '091/91_14', 213, 261], ['walk_cool', '091/91_12', 151, 187]]) {
+  const P = sample(file); const dirs = [];
+  for (let f = s0; f < e0; f++) dirs.push(V(P[Math.max(0, f - 12)].get('Hips'), P[Math.min(P.length - 1, f + 12)].get('Hips')).setY(0).normalize());
+  const n = e0 - s0, frames = dirs.map((d, i) => solve(P[s0 + i], d));
+  for (let f = 1; f < n; f++) frames[f].forEach((q, i) => { if (q.dot(frames[f - 1][i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w); });
+  for (let k = 0; k < 8; k++) { const t = (k + 1) / 9, f = n - 8 + k; frames[f] = frames[f].map((q, i) => { const h = frames[0][i].clone(); if (h.dot(q) < 0) h.set(-h.x, -h.y, -h.z, -h.w); return q.clone().slerp(h, t); }); }
+  out[name] = { loop: true, impact: null, n, q: frames.flatMap((fr) => fr.flatMap((q) => [q.x, q.y, q.z, q.w].map((x) => Math.round(x * 1000) / 1000))) };
+}
 // clips that looked wrong in the contact sheet (cartwheel instead of a kick, weak hooks, short cross)
-const DROP = ['spin_2', 'hook_0', 'hook_3', 'cross_0'];
+const DROP = ['spin_2', 'hook_0', 'hook_3', 'cross_0', 'rage_1', 'rage_2', 'rage_3', 'rage_4', 'chop_3', 'kickb_3', 'kickb_4', 'kickb_5'];
 for (const d of DROP) delete out[d];
 for (const k in sets) sets[k] = sets[k].filter((c) => !DROP.includes(c));
 // ── hits, falls and get-ups (hand-picked windows). The heading turns smoothly from the start of the clip to the

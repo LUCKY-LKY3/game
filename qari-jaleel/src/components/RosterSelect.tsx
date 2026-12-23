@@ -390,7 +390,7 @@ export function RosterSelect({
                           src={f.portraitUrl || f.faceTextureUrl}
                           alt={f.name}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-105"
+                          className="h-full w-full object-cover object-[50%_40%] transition-transform duration-200 group-hover:scale-105"
                         />
                         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#141210] via-[#141210]/65 to-transparent p-2.5 pt-8 short:p-1 short:pt-4">
                           <div className="truncate font-display text-2xl font-black leading-none text-[#F8F4EC] short:text-sm">

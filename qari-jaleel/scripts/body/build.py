@@ -66,7 +66,7 @@ for name in ORDER:
             for e in v.link_edges:
                 w = e.other_vert(v)
                 if w not in seen: seen.add(w); st.append(w)
-        if len(comp) < (150 if name not in ('buttons', 'loops') else 40): 
+        if len(comp) < (150 if name not in ('buttons', 'loops') + tuple(getattr(chet, 'SMALL', ())) else 40): 
             for v in comp: v.tag = True
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.tag], context='VERTS')
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=chet.PARTS[name][3] * 0.3)  # marching-cubes slivers block the decimator
@@ -78,11 +78,11 @@ for name in ORDER:
     w = np.full(len(co), 0.35)
     if hasattr(chet, 'density'): w = chet.density(name, co)
     for c, rad in () if not BODY else ((E, 0.09), (S, 0.14), (chet.K, 0.10), (chet.H, 0.16)): w = np.maximum(w, 0.75 * np.exp(-(np.linalg.norm(co - c, axis=1) / rad) ** 4))
-    if name == 'skin': w = np.where((co - E) @ A > 0.27, 0.62, w); w = np.where(co[:, 1] < 0.1, 0.5, w)
+    if name == 'skin' and BODY: w = np.where((co - E) @ A > 0.27, 0.62, w); w = np.where(co[:, 1] < 0.1, 0.5, w)
     q = np.round(w, 1)
     for u in np.unique(q): vg.add(np.nonzero(q == u)[0].tolist(), float(u), 'REPLACE')
     m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, BUDGET[name] / nf)
-    if name in ('skin', 'shirt', 'trousers', 'face'): m.vertex_group = 'w'; m.invert_vertex_group = True; m.vertex_group_factor = 1.0
+    if name in ('skin', 'shirt', 'trousers', 'face') + tuple(getattr(chet, 'DENSE', ())): m.vertex_group = 'w'; m.invert_vertex_group = True; m.vertex_group_factor = 1.0
     bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     bpy.ops.object.modifier_apply(modifier='d')
     if chet.PARTS[name][1][0] < 0:
@@ -106,8 +106,8 @@ bpy.context.view_layer.objects.active = ob; ob.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=1.25, island_margin=0.004, area_weight=0.3, correct_aspect=True, scale_to_bounds=False)
 # hands get more texture than hidden-ish bits, then repack
-bpy.ops.uv.average_islands_scale()
-bpy.ops.uv.pack_islands(margin=0.004, rotate=True)
+if not getattr(chet, 'KEEP_SCALE', False): bpy.ops.uv.average_islands_scale()
+bpy.ops.uv.pack_islands(margin=getattr(chet, 'UVM', 0.004), rotate=True)
 bpy.ops.object.mode_set(mode='OBJECT')
 me = ob.data
 co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
@@ -153,16 +153,18 @@ def weights(p, prt):
     W[:, 1] = rest * tor; W[:, 0] = rest * lower * (1 - th); W[:, 5] = rest * lower * th * (1 - kn); W[:, 6] = rest * lower * th * kn
     return W / W.sum(1, keepdims=True)
 W = weights(co, vpart) if BODY else chet.weights(co, vpart, ORDER)
-if BODY:
+SOFT = chet.relax(co, vpart, ORDER) if hasattr(chet, 'relax') else None
+if BODY or SOFT is not None:
     # relax the weights over the surface so nothing pinches (hands, feet and small trims stay as they are)
     ed = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1), axis=0)
-    soft = np.isin(vpart, [ORDER.index(n) for n in ('skin', 'shirt', 'trousers')]) & ((co - E) @ A < 0.24)
+    soft = SOFT if SOFT is not None else np.isin(vpart, [ORDER.index(n) for n in ('skin', 'shirt', 'trousers')]) & ((co - E) @ A < 0.24)
     for _ in range(5):
         acc = np.zeros_like(W); cnt = np.zeros(len(W), np.float32)
         for a, b in ((0, 1), (1, 0)): np.add.at(acc, ed[:, a], W[ed[:, b]]); np.add.at(cnt, ed[:, a], 1)
         W = np.where(soft[:, None], 0.5 * W + 0.5 * acc / np.maximum(cnt, 1)[:, None], W)
         mid = co[:, 0] == 0; W[mid, 0] += W[mid, 5] + W[mid, 6]; W[mid, 1] += W[mid, 3] + W[mid, 4]; W[mid, 3:] = 0
     W /= W.sum(1, keepdims=True)
+if BODY:
     # ink outline width per vertex (metres): full on the big shapes, thin on fingers and straps, none on tiny trims
     INK = dict(skin=.014, shirt=.016, trousers=.014, cuffs=.012, belt=.008, loops=0, buckle=0, wrap=.010, sole=.010, straps=.005, buttons=0)
     ink = np.array([INK[n] for n in ORDER], np.float32)[vpart]
@@ -243,11 +245,18 @@ C = np.zeros((TS, TS, 3), np.float32); C[m] = rgb; C = dilate(C, m)
 NM = np.zeros((TS, TS, 3), np.float32); NM[..., 2] = 1; NM[m] = TN; NM = dilate(NM, m)
 from PIL import Image
 srgb = lambda c: np.where(c <= 0.0031308, 12.92 * c, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - 0.055)
-Image.fromarray((np.clip(srgb(C), 0, 1) * 255 + .5).astype(np.uint8)[::-1]).save(f'{out}/color.webp', quality=86, method=6)
-Image.fromarray((np.clip(NM * .5 + .5, 0, 1) * 255 + .5).astype(np.uint8)[::-1]).save(f'{out}/normal.webp', quality=88, method=6)
+Image.fromarray((np.clip(srgb(C), 0, 1) * 255 + .5).astype(np.uint8)[::-1]).save(f'{out}/color.webp', quality=getattr(chet, 'QC', 86), method=6)
+nim = Image.fromarray((np.clip(NM * .5 + .5, 0, 1) * 255 + .5).astype(np.uint8)[::-1])
+if getattr(chet, 'NS', TS) < TS: nim = nim.resize((chet.NS, chet.NS), Image.LANCZOS)
+nim.save(f'{out}/normal.webp', quality=getattr(chet, 'QN', 88), method=6)
 
 # ── pack (half body; the game mirrors it) ──
 rest = chet.base(co, vpart, ORDER).astype(np.float32) if hasattr(chet, 'base') else co  # the stored pose may differ from the sculpt
+if hasattr(chet, 'warp'):  # sculpted in Chet's space, worn by another build: move the vertices, turn the normals with them
+    e_ = 0.004; J = np.stack([(chet.warp(rest + d) - chet.warp(rest - d)) / (2 * e_) for d in np.eye(3, dtype=np.float32) * e_], 2)
+    J[rest[:, 0] < e_ * 1.5, 0, 0] = np.maximum(J[rest[:, 0] < e_ * 1.5, 0, 0], 0.5)
+    nl = np.einsum('nij,nj->ni', np.linalg.inv(J).transpose(0, 2, 1), nl); nl[co[:, 0] == 0, 0] = 0; nl /= np.linalg.norm(nl, axis=1, keepdims=True) + 1e-9
+    unwarped = rest; rest = chet.warp(rest)
 vm = {}; vi = []; vu = []; idx = []
 for f in range(len(tri)):
     for c in range(3):
@@ -263,8 +272,10 @@ buf += np.array(idx, '<u2').tobytes()
 buf += np.round(nl[vi] * 127).astype(np.int8).tobytes()
 buf += o4[vi].astype(np.uint8).tobytes() + wq[vi].astype(np.uint8).tobytes() + np.round(ink[vi] / 0.02 * 255).astype(np.uint8).tobytes()
 if hasattr(chet, 'morphs'):  # expressions: name, mode, scale, int8 deltas
-    M = chet.morphs(rest, co, vpart, ORDER); buf += struct.pack('<4sI', b'MRPH', len(M))
+    M = chet.morphs(unwarped if hasattr(chet, 'warp') else rest, co, vpart, ORDER)
+    if hasattr(chet, 'warp'): M = {k: (md, chet.warp(unwarped + d) - rest) for k, (md, d) in M.items()}
+    buf += struct.pack('<4sI', b'MRPH', len(M))
     for k, (mode, d) in M.items():
         sc_ = float(np.abs(d).max()) + 1e-9; buf += struct.pack('<8s4sf', k.encode(), mode.encode(), sc_) + np.round(d[vi] / sc_ * 127).astype(np.int8).tobytes(); print(' morph', k, mode, 'max mm %.1f' % (sc_ * 1000))
-open(f'{out}/body.bin', 'wb').write(buf)
+import zlib; buf = zlib.compress(buf, 9); open(f'{out}/body.bin', 'wb').write(buf)
 print('verts', n * 2, 'tris', len(tri) * 2, 'bin', len(buf), 'color', os.path.getsize(f'{out}/color.webp'), 'normal', os.path.getsize(f'{out}/normal.webp'))
