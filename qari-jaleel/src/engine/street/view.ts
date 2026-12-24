@@ -10,7 +10,7 @@ const _slamV = new THREE.Vector3();
 import { BrawlTargetEnemyHud, HudSnapshot } from '../../types/game';
 import { FIGHTING_STYLES } from '../../data/roster';
 import { settleBody } from '../mocap';
-import { applyFighterPose } from '../fighterRig';
+import { applyFighterPose, type ArticulatedFighterRig } from '../fighterRig';
 import { applyThugPose } from '../villageThugs';
 import { HeroRuntime, EnemyRuntime } from './types';
 import { COMIC_POPUP_DURATION, COMIC_POPUP_MAX, STREET_ZONES, PARTICLE_POOL_SIZE } from './data';
@@ -220,6 +220,8 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       e.rig.gaitPhase = e.gaitPhase;
       e.rig.gaitAmp = THREE.MathUtils.clamp(0.35 + (e.gaitSpeed ?? 0) * 0.28, 0.35, 1.15);
     }
+    setTalking(e.rig.face, this.speechBubble, e.spec.name);
+    if (e.rig.face) e.rig.face.watch = null;
     applyThugPose(
       e.rig,
       e.action === 'idle' && (e.gaitSpeed ?? 0) > 0.6 && !e.onBike ? 'walk' : e.action,
@@ -237,11 +239,13 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       const a = e.action;
       const rate = a === 'walk' ? 50 : a === 'attack' || a === 'windup' ? 30 : a === 'hitstun' || a === 'knockdown' || a === 'slammed' || a === 'bowled' ? 26 : 12;
       blendJoints([r.hips, r.torso, r.headGroup, r.leftShoulder, r.leftElbow, r.rightShoulder, r.rightElbow, r.leftHip, r.leftKnee, r.rightHip, r.rightKnee], _dt, rate);
+      if (r.root.userData.bodyGround) settleBody(r as unknown as ArticulatedFighterRig);
       turnLead(r.torso, r.headGroup, targetYaw - e.visualYaw);
       if (e.alive && (a === 'idle' || a === 'walk')) {
         const t = this.getActiveHero();
         _lookV.set(t.x, 1.5, t.z);
         lookAt(r.root, r.headGroup, e.visualYaw, _lookV, 0.5);
+        if (r.face) r.face.watch = eyeLead(r.root, r.headGroup, e.visualYaw, _lookV);
       }
     }
     if (!hugged && !e.onBike && e.alive) {
@@ -253,10 +257,9 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
       // tilt is scripted by grapple.ts; pivot the rig around his body centre so he stays in the hero's hands
       _slamV.set(0, 0.9, 0).applyEuler(e.rig.root.rotation);
       e.rig.root.position.set(e.slam.cx - _slamV.x, e.slam.cy - _slamV.y, e.z - _slamV.z);
-    } else if ((e.action === 'knockdown' || e.action === 'ko') && e.y > 0.08) {
-      e.rig.root.rotation.z = spinDir * Math.min(1.3, e.y * 0.9 + Math.max(0, -e.vy) * 0.08);
-    } else if (e.rollTimer > 0) {
-      e.rig.root.rotation.z = spinDir * (1.3 + (1 - e.rollTimer / 0.42) * (Math.PI * 2 - 1.3));
+    } else if ((e.action === 'knockdown' || e.action === 'ko') && e.y > 0.5) {
+      // the recorded fall already lays him out; big launches add a lazy spin on top
+      e.rig.root.rotation.z = spinDir * Math.min(0.5, (e.y - 0.5) * 0.4);
     } else {
       e.rig.root.rotation.z = 0;
     }
@@ -279,6 +282,7 @@ export function renderAllRigs(this: StreetBrawlEngine, _dt: number) {
     }
     if (e.onBike) {
       // Seated biker posture on top of the 3D Splendor bike (every joint, so no walk cycle leaks through)
+      e.rig.bodyRoot.position.y = 0;
       ridePose(e.rig, this.elapsed + e.uid * 0.37, 1.02);
     }
   }

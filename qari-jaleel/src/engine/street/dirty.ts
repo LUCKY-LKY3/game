@@ -124,7 +124,7 @@ function armCousin(e: EnemyRuntime) {
   const band = new THREE.Mesh(bandGeo, bandMat);
   band.position.y = 0.5;
   g.add(stick, band);
-  g.position.set(0, -0.26, 0.05);
+  g.position.set(0, -0.345, 0.03);
   g.rotation.x = Math.PI / 2.2;
   e.rig.rightElbow.add(g);
   e.armed = { kind: 'lathi', mesh: g };

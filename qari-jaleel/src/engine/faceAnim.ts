@@ -91,6 +91,10 @@ export function animateFace(f: FaceState, action: string, phase: number, hitFlas
     both('blink', 0.45);
     put('grit', 0.35);
     put('jaw', 0.2);
+  } else if (a === 'roar') {
+    put('jaw', 1);
+    put('grit', 0.5);
+    rate = 24;
   } else if (BIG.has(a)) {
     // a shout as the big one lands
     const hit = Math.max(0, 1 - Math.abs(phase - 0.38) / 0.3);

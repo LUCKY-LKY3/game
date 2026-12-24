@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { ARCADE_BOSS_IDS, getArcadeBossProfile } from '../data/arcadeBosses';
 import { createStarterRoster, resolveFighterStyle } from '../data/roster';
 import { applyFighterPose, createFighterRig, getCharacterBodySpec } from '../engine/fighterRig';
 
@@ -8,6 +9,8 @@ import { applyFighterPose, createFighterRig, getCharacterBodySpec } from '../eng
  * Developer-only head inspection sheet (open the game with ?headlab).
  * Shows every starter fighter's head close up from the front and from three-quarter angles.
  */
+/** big men with big heads need the camera further back */
+const profileScale = (id: string) => (id.startsWith('boss_') ? 1.25 : 1);
 export function HeadLab() {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -32,8 +35,9 @@ export function HeadLab() {
 
     const bodyView = new URLSearchParams(window.location.search).has('body');
     const onlyRaw = new URLSearchParams(window.location.search).get('only');
-    const all = createStarterRoster().slice(0, 6);
-    const roster = onlyRaw ? onlyRaw.split(',').map((i) => all[+i]) : all;
+    const starters = createStarterRoster().slice(0, 6);
+    const all = [...starters, ...ARCADE_BOSS_IDS.map((id) => getArcadeBossProfile(id)!)]; // 6..10: arcade bosses
+    const roster = onlyRaw ? onlyRaw.split(',').map((i) => all[+i]) : starters;
     const rigs = roster.map((p) => {
       const rig = createFighterRig(p, '#F59E0B', 8);
       scene.add(rig.root);
@@ -76,8 +80,9 @@ export function HeadLab() {
             camera.lookAt(0, headY - 0.01, 0);
             if (port) {
               const y = 1.91 * getCharacterBodySpec(p).heightScale;
-              camera.position.set(0.25, y + 0.02, 3.1);
-              camera.lookAt(0, y - 0.17, 0);
+              const k = profileScale(p.id);
+              camera.position.set(0.25 * k, y + 0.02, 3.1 * k);
+              camera.lookAt(0, y - 0.17 * k, 0);
             }
           }
           const x = c * cw, y = H - (r + 1) * ch;

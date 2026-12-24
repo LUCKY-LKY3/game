@@ -31,11 +31,20 @@ const sculptedSpec = (u: number, headScale: number, shoulderMass: number): Chara
   heightScale: u, widthScale: u, depthScale: u, limbScale: u, headScale, shoulderMass, bellyBulge: 0, vTaper: 1.1,
 });
 
+/** arcade bosses: rig scale, head size, shoulder joint (see scripts/body/cast.py) */
+const SCULPTED_BOSS: Record<string, CharacterBodySpec> = {
+  boss_sam: sculptedSpec(1.32, 1.18, 0.4104 / 0.362),
+  boss_mirchi: sculptedSpec(1.25, 1.12, 0.3456 / 0.362),
+  boss_bhim: sculptedSpec(1.5, 1.1, 0.4896 / 0.362),
+  boss_bagula: sculptedSpec(1.5, 1.12, 0.3384 / 0.362),
+  boss_mooch: sculptedSpec(1.65, 1.3, 0.4968 / 0.362),
+};
+
 export function getCharacterBodySpec(profile: FighterProfile): CharacterBodySpec {
   const buildScale = profile.appearance.buildScale || 1.0;
   const isPehelwan = profile.archetype === 'pehelwan' || buildScale >= 1.09;
   const bossBody = getBossBodySpec(profile.id);
-  if (bossBody) return bossBody;
+  if (bossBody) return SCULPTED_BOSS[profile.id] ?? bossBody;
 
   switch (profile.id) {
     case 'rebel_striker':
@@ -1653,7 +1662,7 @@ export function createFighterRig(
   if (appearance.hasAxe) {
     const axeGroup = new THREE.Group();
     axeGroup.name = 'back_axe';
-    axeGroup.position.set(0.02, 0.35, -0.215);
+    axeGroup.position.set(0.02, 0.35, profile.id === 'boss_mooch' ? -0.36 : -0.215); // outside his cape
     axeGroup.rotation.z = -0.58;
 
     const steelMat = trackMat(
@@ -1782,7 +1791,7 @@ export function createFighterRig(
   headGroup.add(fallbackHeadGroup);
 
   // Sculpted stylised 3D head: shaped skull/nose/brow/lips/jaw, open eyes, brows, moustache, beard and hair
-  fallbackHeadGroup.add(
+  if (!hasSculptedBody(profile.id)) fallbackHeadGroup.add(
     buildStylizedHead({
       spec: faceSpec,
       skinHex: appearance.skinTone,
@@ -2192,39 +2201,48 @@ export function createFighterRig(
     // The Samosa Samrat's giant glowing samosa with a rune strap and gadget discs
     if (appearance.hasSamosa && side === 1) {
       const samosa = new THREE.Group();
-      const crust = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 3)),
-        trackMat(new THREE.MeshStandardMaterial({ color: '#E0A33A', emissive: '#FF8A1F', emissiveIntensity: 0.55, roughness: 0.62 }))
-      );
-      crust.rotation.set(Math.PI / 2, 0, Math.PI / 6);
-      crust.scale.set(1, 1, 0.9);
-      const glow = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.4, 0.4, 0.23, 3)),
-        trackMat(new THREE.MeshBasicMaterial({ color: '#FFB347', transparent: true, opacity: 0.22, depthWrite: false }))
-      );
-      glow.rotation.copy(crust.rotation);
-      const strapM = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(0.27, 0.028, 6, 3 * 8, Math.PI * 1.1)),
-        trackMat(new THREE.MeshStandardMaterial({ color: '#F4D38A', emissive: '#FFD27A', emissiveIntensity: 0.9, roughness: 0.4 }))
-      );
-      strapM.position.z = 0.0;
-      strapM.rotation.set(0, 0, 0.5);
-      const discMat = trackMat(new THREE.MeshStandardMaterial({ color: '#9AA3AB', metalness: 0.8, roughness: 0.3 }));
-      const discGlow = trackMat(new THREE.MeshStandardMaterial({ color: '#FFB347', emissive: '#FF9A2E', emissiveIntensity: 1.5 }));
-      for (let d = 0; d < 3; d++) {
-        const ang = d * 2.1 + 0.4;
-        const disc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 12)), discMat);
-        disc.rotation.x = Math.PI / 2;
-        disc.position.set(Math.cos(ang) * 0.2, Math.sin(ang) * 0.2 - 0.02, 0.115);
-        const core = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.056, 10)), discGlow);
-        core.rotation.x = Math.PI / 2;
-        core.position.copy(disc.position);
-        samosa.add(disc, core);
+      samosa.name = 'mega_samosa';
+      // a fat pyramid with crimped, scorched edges, so it reads as a samosa from every side
+      const tip = new THREE.Vector3(0, 0.36, 0);
+      const base = [0, 1, 2].map((k) => new THREE.Vector3(Math.cos(k * 2.094 + 0.52) * 0.33, -0.2, Math.sin(k * 2.094 + 0.52) * 0.33));
+      const crustMat = trackMat(new THREE.MeshStandardMaterial({ color: '#C97F22', emissive: '#FF6A12', emissiveIntensity: 0.4, roughness: 0.62 }));
+      const crustGeo = trackGeo(new THREE.SphereGeometry(1, 30, 22));
+      {
+        // round the pyramid: each direction goes to a soft-min of the four faces
+        const pts = [tip, ...base];
+        const faces = [[1, 2, 3], [0, 1, 2], [0, 2, 3], [0, 3, 1]].map(([a, b, c]) => {
+          const n = new THREE.Vector3().crossVectors(pts[b].clone().sub(pts[a]), pts[c].clone().sub(pts[a])).normalize();
+          let d = n.dot(pts[a]);
+          if (d < 0) { n.negate(); d = -d; }
+          return { n, d: d + 0.035 };
+        });
+        const pos = crustGeo.attributes.position as THREE.BufferAttribute;
+        const v = new THREE.Vector3();
+        for (let k = 0; k < pos.count; k++) {
+          v.fromBufferAttribute(pos, k).normalize();
+          let sum = 0;
+          for (const f of faces) sum += Math.pow(Math.max(0, v.dot(f.n)) / f.d, 9);
+          v.multiplyScalar(Math.pow(sum, -1 / 9));
+          pos.setXYZ(k, v.x, v.y, v.z);
+        }
+        crustGeo.computeVertexNormals();
       }
-      samosa.add(crust, glow, strapM);
-      samosa.position.set(0.02, -0.02, 0.2);
-      samosa.rotation.set(0.2, -0.67, -0.3);
-      samosa.scale.setScalar(1.15);
+      const crust = new THREE.Mesh(crustGeo, crustMat);
+      const glow = new THREE.Mesh(crustGeo, trackMat(new THREE.MeshBasicMaterial({ color: '#FF7A1F', transparent: true, opacity: 0.2, depthWrite: false })));
+      glow.scale.setScalar(1.12);
+      const crimpMat = trackMat(new THREE.MeshStandardMaterial({ color: '#7A3F10', emissive: '#FF4A0A', emissiveIntensity: 0.35, roughness: 0.7 }));
+      const crimpGeo = trackGeo(new THREE.SphereGeometry(0.034, 7, 5));
+      for (const b of base) {
+        for (let k = 1; k < 9; k++) {
+          const c = new THREE.Mesh(crimpGeo, crimpMat);
+          c.position.copy(tip).lerp(b, k / 9).multiplyScalar(0.97);
+          samosa.add(c);
+        }
+      }
+      samosa.add(crust, glow);
+      samosa.position.set(0.02, -0.14, 0.16);
+      samosa.rotation.set(2.2, 0, -0.2);
+      samosa.scale.setScalar(0.85);
       fistGroup.add(samosa);
     }
 
@@ -2585,9 +2603,11 @@ export function createFighterRig(
       keep.add(kurtaFlaps.backFlap);
     }
     const backAxe = torso.getObjectByName('back_axe');
-    if (backAxe) {
-      keep.add(backAxe); // stays its own object: the sculpted body replaces everything else on the torso
-      joints.push(backAxe);
+    const samosa = rightArm.elbow.getObjectByName('mega_samosa');
+    for (const prop of [backAxe, samosa]) {
+      if (!prop) continue;
+      keep.add(prop); // stays its own object: the sculpted body replaces everything else on its joint
+      joints.push(prop);
     }
     for (const j of joints) {
       keep.delete(j);
@@ -2603,6 +2623,7 @@ export function createFighterRig(
       };
       const barriers = new Set<THREE.Object3D>([headGroup, strikeTrailGroup, ...sparkles, ...coverProps]);
       if (backAxe) barriers.add(backAxe);
+      if (samosa) barriers.add(samosa);
       const sculpt = attachSculptedBody(profile.id, root, J, barriers, effAniso);
       sculpt?.mats.forEach((m) => trackMat(m));
       if (!q.includes('head=old')) {

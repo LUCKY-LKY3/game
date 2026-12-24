@@ -71,23 +71,34 @@ for name in ORDER:
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.tag], context='VERTS')
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=chet.PARTS[name][3] * 0.3)  # marching-cubes slivers block the decimator
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    whole = getattr(chet, 'MIRROR', False) and chet.PARTS[name][1][0] < 0
+    if whole:  # light meshes: decimate the whole body and cut it in half afterwards, so the middle never shrinks into a gap
+        for v in bm.verts:
+            if v.co.x < 1e-4 or (v.is_boundary and v.co.x < chet.PARTS[name][3] * 1.45): v.co.x = 0   # merging slivers nudged the edge
+        g2 = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])['geom']
+        for v in g2:
+            if isinstance(v, bmesh.types.BMVert): v.co.x = -v.co.x
+        bmesh.ops.reverse_faces(bm, faces=[f for f in g2 if isinstance(f, bmesh.types.BMFace)])
+        bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if v.co.x == 0], dist=1e-5)
     bm.to_mesh(me); bm.free()
     nf = len(me.polygons)
     # more detail where the body bends and on hands/toes, less on flat cloth
-    vg = ob.vertex_groups.new(name='w'); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    vg = ob.vertex_groups.new(name='w'); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); co[:, 0] = np.abs(co[:, 0])
     w = np.full(len(co), 0.35)
     if hasattr(chet, 'density'): w = chet.density(name, co)
     for c, rad in () if not BODY else ((E, 0.09), (S, 0.14), (chet.K, 0.10), (chet.H, 0.16)): w = np.maximum(w, 0.75 * np.exp(-(np.linalg.norm(co - c, axis=1) / rad) ** 4))
     if name == 'skin' and BODY: w = np.where((co - E) @ A > 0.27, 0.62, w); w = np.where(co[:, 1] < 0.1, 0.5, w)
     q = np.round(w, 1)
     for u in np.unique(q): vg.add(np.nonzero(q == u)[0].tolist(), float(u), 'REPLACE')
-    m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, BUDGET[name] / nf)
+    m = ob.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, BUDGET[name] * (2 if whole else 1) / nf)
     if name in ('skin', 'shirt', 'trousers', 'face') + tuple(getattr(chet, 'DENSE', ())): m.vertex_group = 'w'; m.invert_vertex_group = True; m.vertex_group_factor = 1.0
     bpy.context.view_layer.objects.active = ob; ob.select_set(True)
     bpy.ops.object.modifier_apply(modifier='d')
+    if whole:
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_inner=True, dist=0.0015); bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free()
     if chet.PARTS[name][1][0] < 0:
         for v in me.vertices:
-            if v.co.x < 0.0035: v.co.x = 0
+            if v.co.x < (0.0016 if whole else 0.0035): v.co.x = 0
     print(name, nf, '->', len(me.polygons), flush=True)
     for pl in me.polygons: pl.use_smooth = True
     me.validate()

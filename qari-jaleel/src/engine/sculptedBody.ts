@@ -45,6 +45,36 @@ import immyBareNormal from '../assets/bodies/immy_bare/normal.webp?inline';
 import immyBoxersBin from '../assets/bodies/immy_boxers/body.bin?inline';
 import immyBoxersColor from '../assets/bodies/immy_boxers/color.webp?inline';
 import immyBoxersNormal from '../assets/bodies/immy_boxers/normal.webp?inline';
+import bossSamBin from '../assets/bodies/boss_sam/body.bin?inline';
+import bossSamHeadBin from '../assets/bodies/boss_sam_head/body.bin?inline';
+import bossSamColor from '../assets/bodies/boss_sam/color.webp?inline';
+import bossSamHeadColor from '../assets/bodies/boss_sam_head/color.webp?inline';
+import bossSamNormal from '../assets/bodies/boss_sam/normal.webp?inline';
+import bossSamHeadNormal from '../assets/bodies/boss_sam_head/normal.webp?inline';
+import bossMirchiBin from '../assets/bodies/boss_mirchi/body.bin?inline';
+import bossMirchiHeadBin from '../assets/bodies/boss_mirchi_head/body.bin?inline';
+import bossMirchiColor from '../assets/bodies/boss_mirchi/color.webp?inline';
+import bossMirchiHeadColor from '../assets/bodies/boss_mirchi_head/color.webp?inline';
+import bossMirchiNormal from '../assets/bodies/boss_mirchi/normal.webp?inline';
+import bossMirchiHeadNormal from '../assets/bodies/boss_mirchi_head/normal.webp?inline';
+import bossBhimBin from '../assets/bodies/boss_bhim/body.bin?inline';
+import bossBhimHeadBin from '../assets/bodies/boss_bhim_head/body.bin?inline';
+import bossBhimColor from '../assets/bodies/boss_bhim/color.webp?inline';
+import bossBhimHeadColor from '../assets/bodies/boss_bhim_head/color.webp?inline';
+import bossBhimNormal from '../assets/bodies/boss_bhim/normal.webp?inline';
+import bossBhimHeadNormal from '../assets/bodies/boss_bhim_head/normal.webp?inline';
+import bossBagulaBin from '../assets/bodies/boss_bagula/body.bin?inline';
+import bossBagulaHeadBin from '../assets/bodies/boss_bagula_head/body.bin?inline';
+import bossBagulaColor from '../assets/bodies/boss_bagula/color.webp?inline';
+import bossBagulaHeadColor from '../assets/bodies/boss_bagula_head/color.webp?inline';
+import bossBagulaNormal from '../assets/bodies/boss_bagula/normal.webp?inline';
+import bossBagulaHeadNormal from '../assets/bodies/boss_bagula_head/normal.webp?inline';
+import bossMoochBin from '../assets/bodies/boss_mooch/body.bin?inline';
+import bossMoochHeadBin from '../assets/bodies/boss_mooch_head/body.bin?inline';
+import bossMoochColor from '../assets/bodies/boss_mooch/color.webp?inline';
+import bossMoochHeadColor from '../assets/bodies/boss_mooch_head/color.webp?inline';
+import bossMoochNormal from '../assets/bodies/boss_mooch/normal.webp?inline';
+import bossMoochHeadNormal from '../assets/bodies/boss_mooch_head/normal.webp?inline';
 import { newFaceState } from './faceAnim';
 import { applyWarmRimHighlight, type ArticulatedFighterRig } from './fighterRig';
 
@@ -54,7 +84,7 @@ import { applyWarmRimHighlight, type ArticulatedFighterRig } from './fighterRig'
  * arms in an A-pose; it is mirrored here and skinned to the joint groups the pose code already animates.
  * One mesh, one material, one draw call (plus its ink outline).
  */
-interface BodyAsset {
+export interface BodyAsset {
   bin: string;
   color: string;
   normal: string;
@@ -68,7 +98,7 @@ interface BodyAsset {
   bare?: Skin;
   boxers?: Skin;
 }
-interface Skin {
+export interface Skin {
   bin: string;
   color: string;
   normal: string;
@@ -80,6 +110,12 @@ const BODIES: Record<string, BodyAsset> = {
   rebel_tactician: { ...{ bin: javBin, color: javColor, normal: javNormal }, aPose: 0.87, rig: { shoulderX: 0.4896, hipX: 0.1783 }, head: { bin: javHeadBin, color: javHeadColor, normal: javHeadNormal } },
   rebel_enforcer: { ...{ bin: jamBin, color: jamColor, normal: jamNormal }, aPose: 0.87, rig: { shoulderX: 0.2880, hipX: 0.1097 }, head: { bin: jamHeadBin, color: jamHeadColor, normal: jamHeadNormal } },
   rebel_shadow: { ...{ bin: immyBin, color: immyColor, normal: immyNormal }, aPose: 0.87, rig: { shoulderX: 0.3744, hipX: 0.1454 }, head: { bin: immyHeadBin, color: immyHeadColor, normal: immyHeadNormal }, bare: { bin: immyBareBin, color: immyBareColor, normal: immyBareNormal }, boxers: { bin: immyBoxersBin, color: immyBoxersColor, normal: immyBoxersNormal } },
+  // the arcade bosses (scripts/body/cast.py)
+  boss_sam: { bin: bossSamBin, color: bossSamColor, normal: bossSamNormal, aPose: 0.87, rig: { shoulderX: 0.4104, hipX: 0.1536 }, head: { bin: bossSamHeadBin, color: bossSamHeadColor, normal: bossSamHeadNormal } },
+  boss_mirchi: { bin: bossMirchiBin, color: bossMirchiColor, normal: bossMirchiNormal, aPose: 0.87, rig: { shoulderX: 0.3456, hipX: 0.1289 }, head: { bin: bossMirchiHeadBin, color: bossMirchiHeadColor, normal: bossMirchiHeadNormal } },
+  boss_bhim: { bin: bossBhimBin, color: bossBhimColor, normal: bossBhimNormal, aPose: 0.87, rig: { shoulderX: 0.4896, hipX: 0.1618 }, head: { bin: bossBhimHeadBin, color: bossBhimHeadColor, normal: bossBhimHeadNormal } },
+  boss_bagula: { bin: bossBagulaBin, color: bossBagulaColor, normal: bossBagulaNormal, aPose: 0.87, rig: { shoulderX: 0.3384, hipX: 0.1234 }, head: { bin: bossBagulaHeadBin, color: bossBagulaHeadColor, normal: bossBagulaHeadNormal } },
+  boss_mooch: { bin: bossMoochBin, color: bossMoochColor, normal: bossMoochNormal, aPose: 0.87, rig: { shoulderX: 0.4968, hipX: 0.1673 }, head: { bin: bossMoochHeadBin, color: bossMoochHeadColor, normal: bossMoochHeadNormal } },
 };
 
 export const hasSculptedBody = (id: string) => id in BODIES;
@@ -238,8 +274,8 @@ if (typeof Image !== 'undefined') for (const b of Object.values(BODIES)) for (co
  * Swap the shape-built body for the sculpted one: removes every mesh hanging from the body joints
  * (except `barriers`: head, props, trails, markers) and adds one skinned mesh under `root`.
  */
-export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoints, barriers: Set<THREE.Object3D>, aniso: number): { mats: THREE.MeshStandardMaterial[]; body: THREE.Object3D; bare: THREE.Object3D | null; boxers: THREE.Object3D | null } | null {
-  const asset = BODIES[id];
+export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoints, barriers: Set<THREE.Object3D>, aniso: number, custom?: BodyAsset): { mats: THREE.MeshStandardMaterial[]; body: THREE.Object3D; bare: THREE.Object3D | null; boxers: THREE.Object3D | null } | null {
+  const asset = custom ?? BODIES[id];
   if (!asset) return null;
   const bones = [j.hips, j.torso, j.headGroup, j.rightShoulder, j.rightElbow, j.rightHip, j.rightKnee, j.leftShoulder, j.leftElbow, j.leftHip, j.leftKnee];
   const old: THREE.Object3D[] = [];
@@ -298,8 +334,8 @@ export function attachSculptedBody(id: string, root: THREE.Object3D, j: RigJoint
 }
 
 /** Replace the shape-built head (everything on the head joint except `keep`) with the sculpted one, if this fighter has one. Call at rest pose. */
-export function attachSculptedHead(id: string, root: THREE.Object3D, headGroup: THREE.Object3D, keep: THREE.Object3D, aniso: number): THREE.MeshStandardMaterial | null {
-  const asset = BODIES[id]?.head;
+export function attachSculptedHead(id: string, root: THREE.Object3D, headGroup: THREE.Object3D, keep: THREE.Object3D, aniso: number, custom?: Skin): THREE.MeshStandardMaterial | null {
+  const asset = custom ?? BODIES[id]?.head;
   if (!asset) return null;
   for (const o of [...headGroup.children]) if (o !== keep) headGroup.remove(o);
   const key = `${id}_head`;
@@ -312,7 +348,7 @@ export function attachSculptedHead(id: string, root: THREE.Object3D, headGroup: 
   mesh.frustumCulled = false;
   if (geo.userData.morphNames) headGroup.userData.face = newFaceState(mesh, geo.userData.morphNames as string[]);
   // the KO overlay's X-eyes sit on the new eyes
-  for (const c of keep.children) if (c.name === 'dizzyEyePivot') c.position.set(Math.sign(c.position.x) * 0.063, 0.012, 0.188);
+  for (const c of keep.children) if (!custom && c.name === 'dizzyEyePivot') c.position.set(Math.sign(c.position.x) * 0.063, 0.012, 0.188);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   root.updateMatrixWorld(true);
@@ -321,4 +357,22 @@ export function attachSculptedHead(id: string, root: THREE.Object3D, headGroup: 
   mesh.matrixAutoUpdate = false;
   headGroup.add(mesh);
   return mat;
+}
+
+/** A small sculpted extra (elite turban) in the space of the joint it hangs on */
+export function sculptedProp(key: string, a: Skin): THREE.Mesh {
+  let geo = geoCache.get(key);
+  if (!geo) geoCache.set(key, (geo = buildGeometry(a.bin)));
+  const mat = new THREE.MeshStandardMaterial({ map: texture(a.color, true, 2), normalMap: texture(a.normal, false, 2), roughness: 0.6, metalness: 0.02 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sculpted_' + key;
+  mesh.castShadow = true;
+  return mesh;
+}
+/** Start decoding pictures early so nobody walks on untextured */
+export function preloadSkins(skins: Skin[]) {
+  for (const a of skins) {
+    texture(a.color, true, 2);
+    texture(a.normal, false, 2);
+  }
 }

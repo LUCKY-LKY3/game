@@ -3,7 +3,9 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const OUT = path.join(__dirname, '../src/assets/images'), TMP = fs.mkdtempSync('/tmp/port-');
-const F = [['fady', 0, 0.42, 'smirk', '#C98A3A'], ['saf', 1, 0.36, 'smirk', '#D9A02E'], ['jav', 2, 0.3, 'none', '#5C7F54'], ['jam', 3, 0.45, 'grit', '#B5342C'], ['chet', 4, 0.4, 'none', '#4C6A92'], ['immy', 5, 0.38, 'smirk', '#7A3E8A']];
+const F = [['fady', 0, 0.42, 'smirk', '#C98A3A'], ['saf', 1, 0.36, 'smirk', '#D9A02E'], ['jav', 2, 0.3, 'none', '#5C7F54'], ['jam', 3, 0.45, 'grit', '#B5342C'], ['chet', 4, 0.4, 'none', '#4C6A92'], ['immy', 5, 0.38, 'smirk', '#7A3E8A'],
+  ['boss_sam', 6, 0.3, 'none', '#3E6B1E'], ['boss_mirchi', 7, 0.35, 'none', '#B5380F'], ['boss_bhim', 8, 0.3, 'none', '#3A3F4A'], ['boss_bagula', 9, 0.35, 'none', '#4A5A62'], ['boss_mooch', 10, 0.35, 'none', '#7E0F14']]
+  .filter((f) => process.argv.length < 3 || process.argv.slice(2).includes(f[0])); // node scripts/portraits.cjs [names...];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   await Promise.all(F.map(async ([n, i, yaw, expr]) => {

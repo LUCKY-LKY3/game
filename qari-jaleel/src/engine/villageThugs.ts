@@ -1,6 +1,10 @@
 import * as THREE from 'three';
-import { chappalFoot, fabricTexture, fistGroup, hashString, headGeometry, limbGeometry, makeFistGeos, makeFootGeos, ribbonGeometry, torsoGeometry } from './thugParts';
-import { applyWarmRimHighlight } from './fighterRig';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { COUSIN_SCULPTS, ELITE_TURBAN } from '../data/cousinSculpts';
+import { attachSculptedBody, attachSculptedHead, preloadSkins, sculptedProp } from './sculptedBody';
+import { animateFace, type FaceState } from './faceAnim';
+import { applyMocap, settleBody } from './mocap';
+import type { ArticulatedFighterRig } from './fighterRig';
 import { mergeStatic } from './mergeStatic';
 import { stylizeCharacter } from './toon';
 
@@ -64,6 +68,9 @@ export interface VillageThugRig {
   /** 0..1.2 stride size from speed */
   gaitAmp?: number;
   root: THREE.Group;
+  bodyRoot: THREE.Group;
+  /** expressions of the sculpted head */
+  face?: FaceState | null;
   hips: THREE.Group;
   torso: THREE.Group;
   headGroup: THREE.Group;
@@ -545,8 +552,26 @@ function createThugShadowTex(): THREE.CanvasTexture {
   return tex;
 }
 
+// where the joints sit on the cousin rig: hero proportions with the hips at 0.92
+const JK = 0.92 / 0.95;
+/** how each cousin carries himself (recorded walks, engine/mocap.ts) */
+const WALKS: Record<string, string> = {
+  bunty: 'walk_bounce', golu: 'walk_bounce', tinku: 'walk', chintu: 'walk_bounce', thali_tiwari: 'walk_slow', bullhorn_bhai: 'walk_posh', jeb_katra: 'walk_cool',
+  chappal_chaudhary: 'walk_macho', dhol_daku: 'walk_macho', pappu: 'walk_slow', lathi_lala: 'walk_cool', kalu_goon: 'walk_macho', chappal_chacha: 'walk', mama_ji: 'walk_slow',
+  bowler_bablu: 'walk_cool', dhaal_dinesh: 'walk', raju_bike: 'walk_cool', moti_pehelwan: 'walk_macho', bade_tau: 'walk_macho', chai_wallah: 'walk_posh',
+};
+/** and how he hits: slaps for the idiots, hooks and chops for the thugs, two-handed clubbing with a stick */
+const HITS: Record<string, string[]> = {
+  slap: ['slash_0', 'slash_1', 'slash_2', 'chop_0'],
+  thug: ['hook_1', 'hook_2', 'cross_1', 'reverse_1', 'chop_1', 'upper_1'],
+  club: ['chop_0', 'chop_1', 'chop_2'],
+  boss: ['chop_0', 'hammer_0', 'hammer_1', 'hammer_2'],
+};
+// decode everybody's pictures once the title screen has settled
+if (typeof window !== 'undefined') setTimeout(() => preloadSkins([ELITE_TURBAN, ...Object.values(COUSIN_SCULPTS).flatMap((c) => [c, c.head])]), 1500);
+
 /**
- * Builds a distinctive, hilarious composite 3D Village Cousin / Idiot / Thug / Boss rig.
+ * Builds a village cousin: joints, his sculpted body and head (scripts/body/cast.py), and whatever he carries.
  */
 export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   const geometries: THREE.BufferGeometry[] = [];
@@ -562,62 +587,10 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
     materials.push(m);
     return m;
   };
-  const trackFlashMat = (m: THREE.MeshStandardMaterial, rimStrength = 0.22) => {
-    materials.push(m);
-    hitFlashMaterials.push(m);
-    if (rimStrength > 0) applyWarmRimHighlight(m, rimStrength);
-    return m;
-  };
-
-  const skinMat = trackFlashMat(
-    new THREE.MeshStandardMaterial({ color: spec.skinTone, roughness: 0.68, metalness: 0.03 })
-  );
-  // Hands and feet get their own skin copy so they carry ink outlines despite being small
-  const extremityMat = trackFlashMat(
-    new THREE.MeshStandardMaterial({ color: spec.skinTone, roughness: 0.68, metalness: 0.03 })
-  );
-  extremityMat.userData.forceInk = true;
-  const faceSkinMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: spec.skinTone, roughness: 0.66, metalness: 0.03 })
-  );
-  applyWarmRimHighlight(faceSkinMat, 0.22);
-  faceSkinMat.userData.baseColor = new THREE.Color(spec.skinTone);
-  // Woven cotton clothes: each cousin gets a stable pattern from his name
-  const h = hashString(spec.name);
-  const shirtPattern = spec.archetype === 'idiot' ? (['plain', 'check', 'stripe'] as const)[h % 3] : spec.archetype === 'boss' ? 'plain' : (['plain', 'stripe'] as const)[h % 2];
-  const shirtTex = fabricTexture(spec.shirtColor, shirtPattern, spec.gamchaColor);
-  const pantsTex = fabricTexture(spec.pantsColor, spec.archetype === 'idiot' && h % 4 === 1 ? 'madras' : 'plain', '#F8F4EC');
-  const gamchaTex = fabricTexture(spec.gamchaColor, 'check', '#FFFFFF', 64);
-  textures.push(shirtTex, pantsTex, gamchaTex);
-  const shirtMat = trackFlashMat(new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.86, metalness: 0.0 }));
-  const pantsMat = trackFlashMat(new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.88, metalness: 0.0 }));
-  const gamchaMat = trackFlashMat(new THREE.MeshStandardMaterial({ map: gamchaTex, roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide }));
-  const shirtTrimMat = trackFlashMat(new THREE.MeshStandardMaterial({ color: new THREE.Color(spec.shirtColor).multiplyScalar(0.72), roughness: 0.85 }));
-  const buttonMat = trackMat(new THREE.MeshStandardMaterial({ color: '#F5F0E6', roughness: 0.4 }));
-  const beltMat = trackMat(new THREE.MeshStandardMaterial({ color: '#2A1A10', roughness: 0.55, metalness: 0.1 }));
-  const strapMat = trackMat(new THREE.MeshStandardMaterial({ color: '#8B5A2B', roughness: 0.7 }));
-  const hairMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: spec.hairColor, roughness: 0.88, metalness: 0.04 })
-  );
-  const eyeWhiteMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#FFFDF7', roughness: 0.2, metalness: 0.02 })
-  );
-  const pupilMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#110E0C', roughness: 0.12, metalness: 0.08 })
-  );
-  const toothMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#FFFBEB', roughness: 0.28, metalness: 0.04 })
-  );
-  const mouthMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#4C1D1D', roughness: 0.75, metalness: 0.02 })
-  );
-  const goldMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.22, metalness: 0.88 })
-  );
-  const sandalMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#3E2723', roughness: 0.72, metalness: 0.05 })
-  );
-  sandalMat.userData.forceInk = true;
+  const key = spec.id.replace(/_(\d+|lab)$/, '');
+  const sculpt = COUSIN_SCULPTS[key] ?? COUSIN_SCULPTS.bunty;
+  const h = spec.heightScale;
+  const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.22, metalness: 0.88 }));
 
   const root = new THREE.Group();
   root.name = `thug_${spec.id}`;
@@ -627,555 +600,192 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   textures.push(shadowTex);
   const shadowDisc = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(1.42 * spec.widthScale, 1.05 * spec.widthScale)),
-    trackMat(
-      new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        depthWrite: false,
-      })
-    )
+    trackMat(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }))
   );
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.018;
   root.add(shadowDisc);
 
-  // Articulated body container scaled to cousin proportions
-  const bodyScale = new THREE.Group();
-  bodyScale.scale.set(spec.widthScale, spec.heightScale, spec.widthScale);
-  root.add(bodyScale);
-
-  const hips = new THREE.Group();
-  hips.position.y = 0.92;
-  bodyScale.add(hips);
-
-  // Pelvis / Lungi wrap
-  const pelvis = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.235, 0.215, 0.3, 18)), pantsMat);
-  pelvis.scale.set(1.1 + spec.bellyBulge * 0.5, 1, 0.82 + spec.bellyBulge * 0.6);
-  pelvis.position.y = 0.01;
-  pelvis.castShadow = true;
-  hips.add(pelvis);
-  if (spec.archetype !== 'idiot') {
-    const belt = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.245, 0.245, 0.055, 18, 1, true)), beltMat);
-    belt.scale.copy(pelvis.scale);
-    belt.position.y = 0.13;
-    const buckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 0.05, 0.02)), goldMat);
-    buckle.position.set(0, 0.13, 0.205 * pelvis.scale.z + 0.01);
-    hips.add(belt, buckle);
-  }
-
-  // Torso
-  const torso = new THREE.Group();
-  torso.position.y = 0.12;
-  hips.add(torso);
-
-  // One smooth torso with the belly built in (no more beach balls)
-  const chest = new THREE.Mesh(trackGeo(torsoGeometry(spec.bellyBulge)), shirtMat);
-  chest.castShadow = true;
-  chest.receiveShadow = true;
-  torso.add(chest);
-  const frontZ = (y: number) => {
-    const g = Math.exp(-(((y - (0.17 - spec.bellyBulge * 0.12)) / (0.15 + spec.bellyBulge * 0.35)) ** 2));
-    return 0.229 * 0.78 + spec.bellyBulge * 1.3 * g;
+  // ── JOINTS ──
+  const joint = (parent: THREE.Object3D, x: number, y: number, z = 0) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
   };
+  const bodyScale = joint(root, 0, 0);
+  bodyScale.scale.setScalar(h);
+  const hips = joint(bodyScale, 0, 0.92);
+  const torso = joint(hips, 0, 0.12 * JK);
+  const headGroup = joint(torso, 0, 0.84 * JK, 0.015 * JK);
+  const arm = (side: -1 | 1) => {
+    const shoulder = joint(torso, side * sculpt.shoulderX, 0.492 * JK);
+    return { shoulder, elbow: joint(shoulder, 0, -0.33 * JK) };
+  };
+  const leg = (side: -1 | 1) => {
+    const hip = joint(hips, side * sculpt.hipX, -0.05 * JK);
+    return { hip, knee: joint(hip, 0, -0.44 * JK) };
+  };
+  const leftArm = arm(-1);
+  const rightArm = arm(1);
+  const leftLeg = leg(-1);
+  const rightLeg = leg(1);
+  // heel and toe of each foot, for keeping them on the floor
+  root.userData.solePoints = [leftLeg.knee, rightLeg.knee].flatMap((k) => [joint(k, 0, -0.468 * JK, -0.07), joint(k, 0, -0.468 * JK, 0.17)]);
+  root.userData.girth = sculpt.girth;
+  root.userData.moves = { idle: null, walk: WALKS[key] ?? 'walk', sets: { attack: HITS[spec.archetype === 'boss' ? 'boss' : spec.hasClub ? 'club' : spec.archetype === 'thug' ? 'thug' : 'slap'] } };
 
-  // Shirt hem, collar, button placket
-  const hem = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.205, 0.018, 6, 22)), shirtTrimMat);
-  hem.rotation.x = Math.PI / 2;
-  hem.scale.set(1.12 + spec.bellyBulge * 0.4, 0.78 + spec.bellyBulge * 0.9, 1);
-  hem.position.y = -0.03;
-  torso.add(hem);
-  const collar = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.1, 0.026, 6, 16)), shirtTrimMat);
-  collar.rotation.x = Math.PI / 2;
-  collar.scale.set(1.1, 0.95, 1);
-  collar.position.y = 0.6;
-  torso.add(collar);
-  const placket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.035, 0.2, 0.012)), shirtTrimMat);
-  placket.position.set(0, 0.47, frontZ(0.47) + 0.012);
-  placket.rotation.x = -0.25;
-  torso.add(placket);
-  const buttonGeo = trackGeo(new THREE.SphereGeometry(0.012, 6, 5));
-  for (const by of [0.52, 0.42, 0.3, 0.18, 0.06]) {
-    const btn = new THREE.Mesh(buttonGeo, buttonMat);
-    btn.position.set(0, by, frontZ(by) + 0.008);
-    torso.add(btn);
+  // ── BODY AND HEAD ──
+  const J = {
+    hips, torso, headGroup, leftShoulder: leftArm.shoulder, leftElbow: leftArm.elbow, rightShoulder: rightArm.shoulder, rightElbow: rightArm.elbow,
+    leftHip: leftLeg.hip, leftKnee: leftLeg.knee, rightHip: rightLeg.hip, rightKnee: rightLeg.knee,
+  };
+  const body = attachSculptedBody('cousin_' + key, root, J, new Set([headGroup]), 2, { ...sculpt, aPose: 0.87 })!;
+  body.mats.forEach((m) => {
+    trackMat(m);
+    hitFlashMaterials.push(m);
+  });
+  const dizzyStarsGroup = new THREE.Group();
+  const faceSkinMat = trackMat(attachSculptedHead('cousin_' + key, root, headGroup, dizzyStarsGroup, 2, sculpt.head)!);
+  faceSkinMat.userData.baseColor = new THREE.Color('#FFFFFF'); // tinted red when hurt, see applyThugPose
+  const hs = sculpt.headSize;
+  if (spec.elite) {
+    const crown = sculptedProp('elite_turban', ELITE_TURBAN);
+    trackMat(crown.material as THREE.Material);
+    crown.scale.setScalar(hs * 1.16); // big enough to swallow whatever he already wears
+    crown.position.y = 0.016;
+    headGroup.add(crown);
   }
 
-  // Shoulder caps so arms join the body smoothly
-  const capGeo = trackGeo(new THREE.SphereGeometry(spec.archetype === 'idiot' ? 0.085 : 0.1, 12, 10));
-  for (const side of [-1, 1]) {
-    const capMesh = new THREE.Mesh(capGeo, spec.archetype === 'idiot' ? shirtMat : skinMat);
-    capMesh.position.set(side * 0.29, 0.5, 0);
-    capMesh.scale.set(1, 0.9, 0.95);
-    capMesh.castShadow = true;
-    torso.add(capMesh);
-  }
-
-  // Draped checked gamcha over the left shoulder, hanging down front and back
-  const zF = frontZ(0.36) + 0.02;
-  const gamcha = new THREE.Mesh(
-    trackGeo(
-      ribbonGeometry(
-        [
-          new THREE.Vector3(-0.15, 0.2, zF - 0.02),
-          new THREE.Vector3(-0.17, 0.42, zF),
-          new THREE.Vector3(-0.21, 0.6, 0.1),
-          new THREE.Vector3(-0.23, 0.63, -0.04),
-          new THREE.Vector3(-0.21, 0.5, -0.2),
-          new THREE.Vector3(-0.18, 0.22, -0.21),
-        ],
-        0.13
-      )
-    ),
-    gamchaMat
-  );
-  gamcha.castShadow = true;
-  torso.add(gamcha);
-
-  // Heavy gold chain for thugs & Boss Bade Tau
-  if (spec.archetype !== 'idiot') {
-    const chain = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.15, 0.02, 8, 20)), goldMat);
-    chain.position.set(0, 0.5, 0.07);
-    chain.rotation.x = Math.PI * 0.36;
-    torso.add(chain);
-  }
-
-  // Boss costumes
-  if (spec.name === 'BADE TAU') {
-    // Maroon shawl with a gold border wrapped round the shoulders
-    const shawlTex = fabricTexture('#7F1D1D', 'stripe', '#F59E0B');
-    textures.push(shawlTex);
-    const shawlMat = trackMat(new THREE.MeshStandardMaterial({ map: shawlTex, roughness: 0.8, side: THREE.DoubleSide }));
-    const zf = frontZ(0.4) + 0.03;
-    const shawl = new THREE.Mesh(
-      trackGeo(
-        ribbonGeometry(
-          [
-            new THREE.Vector3(-0.2, 0.15, zf - 0.04),
-            new THREE.Vector3(-0.22, 0.45, zf),
-            new THREE.Vector3(-0.28, 0.62, 0.05),
-            new THREE.Vector3(0, 0.66, -0.17),
-            new THREE.Vector3(0.28, 0.62, 0.05),
-            new THREE.Vector3(0.22, 0.45, zf),
-            new THREE.Vector3(0.2, 0.15, zf - 0.04),
-          ],
-          0.2
-        )
-      ),
-      shawlMat
-    );
-    shawl.castShadow = true;
-    torso.add(shawl);
-  } else if (spec.name === 'Chappal Chaudhary') {
-    // Leather bandolier loaded with spare chappals
-    const zf = frontZ(0.3) + 0.025;
-    const band = new THREE.Mesh(
-      trackGeo(ribbonGeometry([new THREE.Vector3(-0.25, 0.56, 0.08), new THREE.Vector3(-0.12, 0.42, zf), new THREE.Vector3(0.08, 0.22, zf), new THREE.Vector3(0.24, 0.04, zf * 0.85)], 0.07)),
-      strapMat
-    );
-    torso.add(band);
-    const soleMat = trackMat(new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.6 }));
-    const soleGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.13, 0.02));
-    [0.44, 0.33, 0.22, 0.11].forEach((y, k) => {
-      const c = new THREE.Mesh(soleGeo, soleMat);
-      c.position.set(-0.15 + k * 0.085, y, frontZ(y) + 0.04);
-      c.rotation.z = 0.6;
-      torso.add(c);
-    });
-  } else if (spec.name === 'Dhol Daku') {
-    // A dhol drum slung on his hip
-    const drumTex = (() => {
-      const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 64;
-      const g = c.getContext('2d')!;
-      g.fillStyle = '#B91C1C';
-      g.fillRect(0, 0, 128, 64);
-      g.strokeStyle = '#FDE68A';
-      g.lineWidth = 3;
-      g.beginPath();
-      for (let x = 0; x <= 128; x += 16) {
-        g.moveTo(x, 4);
-        g.lineTo(x + 8, 60);
-        g.lineTo(x + 16, 4);
-      }
-      g.stroke();
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    })();
+  // ── THINGS HE CARRIES ──
+  const handY = sculpt.handY;
+  const props: THREE.Object3D[] = [];
+  if (spec.name === 'Dhol Daku') {
+    // A dhol drum slung in front of his belly
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 64;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#B91C1C';
+    g.fillRect(0, 0, 128, 64);
+    g.strokeStyle = '#FDE68A';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let x = 0; x <= 128; x += 16) {
+      g.moveTo(x, 4);
+      g.lineTo(x + 8, 60);
+      g.lineTo(x + 16, 4);
+    }
+    g.stroke();
+    const drumTex = new THREE.CanvasTexture(c);
+    drumTex.colorSpace = THREE.SRGBColorSpace;
     textures.push(drumTex);
     const drum = new THREE.Group();
-    const body = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.36, 18, 1, true)), trackMat(new THREE.MeshStandardMaterial({ map: drumTex, roughness: 0.6, side: THREE.DoubleSide })));
+    const pts = [0.13, 0.165, 0.18, 0.165, 0.13].map((r, i) => new THREE.Vector2(r, -0.21 + i * 0.105));
+    const shell = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(pts, 20)), trackMat(new THREE.MeshStandardMaterial({ map: drumTex, roughness: 0.6 })));
+    shell.castShadow = true;
     const skinHead = trackMat(new THREE.MeshStandardMaterial({ color: '#F5E6C8', roughness: 0.8 }));
-    const capA = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.15, 18)), skinHead);
-    capA.position.y = 0.18;
-    capA.rotation.x = -Math.PI / 2;
-    const capB = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.15, 18)), skinHead);
-    capB.position.y = -0.18;
-    capB.rotation.x = Math.PI / 2;
-    drum.add(body, capA, capB);
-    drum.rotation.z = Math.PI / 2;
-    drum.position.set(0.12, 0.08, frontZ(0.08) + 0.12);
+    const hoop = trackGeo(new THREE.TorusGeometry(0.132, 0.014, 6, 20));
+    const capGeo = trackGeo(new THREE.CircleGeometry(0.13, 20));
+    for (const s of [-1, 1]) {
+      const cap = new THREE.Mesh(capGeo, skinHead);
+      cap.position.y = s * 0.211;
+      cap.rotation.x = (-s * Math.PI) / 2;
+      const ring = new THREE.Mesh(hoop, goldMat);
+      ring.position.y = s * 0.205;
+      ring.rotation.x = Math.PI / 2;
+      drum.add(cap, ring);
+    }
+    drum.add(shell);
+    drum.rotation.z = Math.PI / 2 - 0.18;
+    drum.position.set(0.05, 0.03, 0.44);
     torso.add(drum);
-    const zf = frontZ(0.35) + 0.02;
-    const strap = new THREE.Mesh(
-      trackGeo(ribbonGeometry([new THREE.Vector3(-0.25, 0.58, 0.05), new THREE.Vector3(-0.1, 0.4, zf), new THREE.Vector3(0.08, 0.2, zf + 0.04)], 0.05)),
-      trackMat(new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.7, side: THREE.DoubleSide }))
-    );
-    torso.add(strap);
+    props.push(drum);
   }
-
-  // Neck
-  const neck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.078, 0.1, 0.2, 12)), skinMat);
-  neck.position.y = 0.66;
-  torso.add(neck);
-
-  // ── HILARIOUS EXPRESSIVE 3D HEAD ────────────────────────────────────────────
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.84, 0.02);
-  torso.add(headGroup);
-
-  const cranium = new THREE.Mesh(trackGeo(headGeometry(0.2)), faceSkinMat);
-  cranium.castShadow = true;
-  headGroup.add(cranium);
-
-  // Big comical protruding village ears
-  const earGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8));
-  [-1, 1].forEach((side) => {
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(side * 0.2, -0.01, 0);
-    ear.scale.set(0.65, 1.25, 0.72);
-    headGroup.add(ear);
-  });
-
-  if (spec.archetype !== 'idiot') {
-    // five o'clock shadow on the jaw (same head shape, slightly larger, lower part only)
-    const stubble = new THREE.Mesh(
-      trackGeo(headGeometry(0.204, Math.PI * 0.56, Math.PI * 0.44)),
-      trackMat(new THREE.MeshStandardMaterial({ color: spec.hairColor, transparent: true, opacity: 0.3, depthWrite: false, roughness: 1 }))
-    );
-    headGroup.add(stubble);
-  }
-
-  // Bulbous nose with a bridge
-  const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.05, 12, 10)), faceSkinMat);
-  nose.position.set(0, -0.012, 0.212);
-  nose.scale.set(0.95, 1.0, 1.05);
-  const bridge = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.022, 0.06, 4, 8)), faceSkinMat);
-  bridge.position.set(0, 0.04, 0.198);
-  bridge.rotation.x = -0.3;
-  headGroup.add(nose, bridge);
-
-  // Eyes: whites, brown iris, pupil, a sparkle, and eyelids that set the mood
-  const eyeR = spec.goofyEyes ? 0.05 : 0.04;
-  const eyeGeo = trackGeo(new THREE.SphereGeometry(eyeR, 14, 10));
-  const irisGeo = trackGeo(new THREE.SphereGeometry(eyeR * 0.55, 12, 8));
-  const pupilGeo = trackGeo(new THREE.SphereGeometry(eyeR * 0.3, 8, 6));
-  const glintGeo = trackGeo(new THREE.SphereGeometry(eyeR * 0.14, 6, 4));
-  const lidGeo = trackGeo(new THREE.SphereGeometry(eyeR * 1.14, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2));
-  const irisMat = trackMat(new THREE.MeshStandardMaterial({ color: '#4A2C17', roughness: 0.35 }));
-  const glintMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FFFFFF' }));
-  [-1, 1].forEach((side) => {
-    const eye = new THREE.Group();
-    eye.position.set(side * 0.072, 0.045, 0.165);
-    const white = new THREE.Mesh(eyeGeo, eyeWhiteMat);
-    white.scale.set(1, 1, 0.75);
-    eye.add(white);
-    // goofy cousins look slightly in different directions
-    const look = spec.goofyEyes ? (side < 0 ? new THREE.Vector2(0.012, 0.008) : new THREE.Vector2(-0.01, -0.01)) : new THREE.Vector2(0, -0.004);
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(look.x, look.y, eyeR * 0.62);
-    iris.scale.set(1, 1, 0.5);
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.set(look.x, look.y, eyeR * 0.82);
-    pupil.scale.set(1, 1, 0.5);
-    const glint = new THREE.Mesh(glintGeo, glintMat);
-    glint.position.set(look.x + eyeR * 0.2, look.y + eyeR * 0.25, eyeR * 0.9);
-    eye.add(iris, pupil, glint);
-    // upper lid: angry and low for thugs, wide open for idiots
-    const lid = new THREE.Mesh(lidGeo, faceSkinMat);
-    lid.rotation.set(spec.goofyEyes ? -0.55 : 0.35, 0, spec.goofyEyes ? side * 0.15 : -side * 0.38);
-    eye.add(lid);
-    headGroup.add(eye);
-  });
-
-  // Brows: curved, angry V for thugs, raised and crooked for idiots
-  const browMat = hairMat;
-  [-1, 1].forEach((side) => {
-    const pts = spec.goofyEyes
-      ? [
-          new THREE.Vector3(side * 0.125, 0.11 + (side > 0 ? -0.012 : 0), 0.16),
-          new THREE.Vector3(side * 0.078, 0.142 + (side > 0 ? -0.015 : 0), 0.188),
-          new THREE.Vector3(side * 0.032, 0.122 + (side > 0 ? -0.012 : 0), 0.198),
-        ]
-      : [
-          new THREE.Vector3(side * 0.128, 0.122, 0.158),
-          new THREE.Vector3(side * 0.08, 0.112, 0.19),
-          new THREE.Vector3(side * 0.03, 0.084, 0.2),
-        ];
-    const brow = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, spec.archetype === 'boss' ? 0.02 : 0.015, 6)), browMat);
-    headGroup.add(brow);
-  });
-
-  // Shaped moustache: two curved strands from under the nose, handlebar curls for bosses, lopsided for idiots
-  const stacheR = spec.archetype === 'boss' ? 0.026 : 0.02;
-  const capGeoStache = trackGeo(new THREE.SphereGeometry(stacheR, 8, 6));
-  [-1, 1].forEach((side) => {
-    const droop = spec.goofyEyes && side > 0 ? -0.018 : 0;
-    const pts = [
-      new THREE.Vector3(side * 0.006, -0.058, 0.226),
-      new THREE.Vector3(side * 0.05, -0.066 + droop, 0.218),
-      new THREE.Vector3(side * 0.095, -0.08 + droop * 1.5, 0.19),
-    ];
-    if (spec.archetype === 'boss') {
-      pts.push(new THREE.Vector3(side * 0.13, -0.06, 0.165), new THREE.Vector3(side * 0.128, -0.022, 0.16));
-    } else if (!spec.goofyEyes) {
-      pts.push(new THREE.Vector3(side * 0.112, -0.1, 0.17));
-    }
-    const strand = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, stacheR, 7)), hairMat);
-    const tip = new THREE.Mesh(capGeoStache, hairMat);
-    tip.position.copy(pts[pts.length - 1]);
-    headGroup.add(strand, tip);
-  });
-
-  // Mouth: a dark grin with a row of teeth; buck teeth for the idiots
-  const mouth = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), mouthMat);
-  mouth.position.set(0, -0.105, 0.19);
-  mouth.scale.set(1.25, 0.6, 0.45);
-  headGroup.add(mouth);
-  const teethRow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.085, 0.016, 0.012)), toothMat);
-  teethRow.position.set(0, -0.11, 0.21);
-  headGroup.add(teethRow);
-  if (spec.buckTeeth) {
-    const toothGeo = trackGeo(new THREE.SphereGeometry(0.02, 8, 6));
-    [-1, 1].forEach((side) => {
-      const t = new THREE.Mesh(toothGeo, toothMat);
-      t.position.set(side * 0.018, -0.125, 0.212);
-      t.scale.set(0.85, 1.35, 0.5);
-      t.rotation.z = side * -0.08;
-      headGroup.add(t);
-    });
-  }
-
-  // Distinct comical headwear / village hairdos
-  if (spec.headAccessory === 'gamcha_knot') {
-    // Crooked village gamcha tied around forehead with silly floppy knot ears sticking up!
-    const wrap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.195, 0.045, 8, 18)), gamchaMat);
-    wrap.position.set(0, 0.11, -0.01);
-    wrap.rotation.set(Math.PI * 0.48, 0.12, 0.18);
-    headGroup.add(wrap);
-    const knot1 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.055, 0.18, 8)), gamchaMat);
-    knot1.position.set(0.13, 0.24, 0.03);
-    knot1.rotation.z = -0.55;
-    const knot2 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.05, 0.15, 8)), gamchaMat);
-    knot2.position.set(0.06, 0.26, 0.05);
-    knot2.rotation.z = 0.25;
-    headGroup.add(knot1, knot2);
-  } else if (spec.headAccessory === 'cowlick') {
-    // Silly sticking-up messy hair tufts
-    const cap = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.208, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
-      hairMat
-    );
-    cap.position.y = 0.03;
-    headGroup.add(cap);
-    for (let t = 0; t < 3; t++) {
-      const tuft = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.04, 0.17, 7)), hairMat);
-      tuft.position.set((t - 1) * 0.07, 0.26, 0.03 - t * 0.02);
-      tuft.rotation.z = (t - 1) * -0.35;
-      headGroup.add(tuft);
-    }
-  } else if (spec.headAccessory === 'bowl_cut') {
-    const bowl = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.22, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.54)),
-      hairMat
-    );
-    bowl.position.set(0, 0.05, -0.01);
-    bowl.scale.set(1.06, 0.95, 1.04);
-    headGroup.add(bowl);
-  } else if (spec.headAccessory === 'bandana') {
-    const band = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.205, 0.205, 0.09, 14)),
-      gamchaMat
-    );
-    band.position.set(0, 0.125, 0);
-    const tail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 0.2, 0.02)), gamchaMat);
-    tail.position.set(0.06, 0.05, -0.22);
-    tail.rotation.x = 0.35;
-    headGroup.add(band, tail);
-  } else if (spec.headAccessory === 'boss_turban') {
-    // Giant imposing scarlet Boss Pagdi with golden jewel
-    const turban = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.255, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.68)),
-      gamchaMat
-    );
-    turban.position.set(0, 0.14, -0.01);
-    turban.scale.set(1.08, 0.96, 1.06);
-    turban.rotation.x = -0.14;
-    const band = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.23, 0.048, 8, 18)), gamchaMat);
-    band.position.set(0, 0.15, 0.01);
-    band.rotation.x = Math.PI * 0.48;
-    const jewel = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.055, 0)), goldMat);
-    jewel.position.set(0, 0.23, 0.22);
-    headGroup.add(turban, band, jewel);
-  }
-
-  // ── ARTICULATED ARMS + OPTIONAL CLUB ────────────────────────────────────────
-  const beefy = spec.archetype === 'idiot' ? 1 : 1.18;
-  const upperArmGeo = trackGeo(limbGeometry(0.08 * beefy, 0.066 * beefy, 0.27));
-  const foreArmGeo = trackGeo(limbGeometry(0.066 * beefy, 0.052 * beefy, 0.22));
-  const sleeveGeo = trackGeo(new THREE.CylinderGeometry(0.088, 0.083, 0.17, 14, 1, true));
-  const sleeveHemGeo = trackGeo(new THREE.TorusGeometry(0.084, 0.012, 6, 14));
-  const fistGeos = makeFistGeos(trackGeo);
-  const elbowCapGeo = trackGeo(new THREE.SphereGeometry(0.066 * beefy, 10, 8));
-
-  const buildArm = (side: -1 | 1) => {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.31, 0.5, 0);
-    torso.add(shoulder);
-
-    const upper = new THREE.Mesh(upperArmGeo, skinMat);
-    upper.castShadow = true;
-    shoulder.add(upper);
-    if (spec.archetype === 'idiot') {
-      // half sleeve
-      const sleeve = new THREE.Mesh(sleeveGeo, shirtMat);
-      sleeve.position.y = -0.07;
-      const sleeveHem = new THREE.Mesh(sleeveHemGeo, shirtTrimMat);
-      sleeveHem.rotation.x = Math.PI / 2;
-      sleeveHem.position.y = -0.155;
-      shoulder.add(sleeve, sleeveHem);
-    }
-
-    const elbow = new THREE.Group();
-    elbow.position.y = -0.31;
-    shoulder.add(elbow);
-
-    const elbowCap = new THREE.Mesh(elbowCapGeo, skinMat);
-    elbow.add(elbowCap);
-    const fore = new THREE.Mesh(foreArmGeo, skinMat);
-    fore.castShadow = true;
-    elbow.add(fore);
-
-    const fist = fistGroup(fistGeos, extremityMat);
-    fist.position.y = -0.22;
-    fist.scale.setScalar(beefy * 1.12);
-    elbow.add(fist);
-
-    return { shoulder, elbow };
-  };
-
-  const leftArm = buildArm(-1);
-  const rightArm = buildArm(1);
 
   // Heavy bamboo club / boss gada in right hand
   if (spec.hasClub) {
-    const woodMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#784824', roughness: 0.72, metalness: 0.08 })
-    );
+    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: '#784824', roughness: 0.72, metalness: 0.08 }));
+    const isBoss = spec.archetype === 'boss';
     const clubGroup = new THREE.Group();
-    clubGroup.position.set(0, -0.27, 0.04);
+    clubGroup.position.set(0, handY, 0.02);
     clubGroup.rotation.x = Math.PI * 0.44;
-    const shaft = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.026, 0.036, spec.archetype === 'boss' ? 1.1 : 0.88, 10)),
-      woodMat
-    );
-    shaft.position.y = spec.archetype === 'boss' ? 0.45 : 0.35;
+    const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.026, 0.036, isBoss ? 1.1 : 0.88, 10)), woodMat);
+    shaft.position.y = isBoss ? 0.45 : 0.35;
     shaft.castShadow = true;
     clubGroup.add(shaft);
-
-    if (spec.archetype === 'boss') {
-      // Brass boss mace bulb
-      const bulb = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.14, 0)), goldMat);
-      bulb.position.y = 0.96;
+    const bandMat = trackMat(new THREE.MeshStandardMaterial({ color: '#C4231F', roughness: 0.8 }));
+    const bandGeo = trackGeo(new THREE.CylinderGeometry(0.034, 0.036, 0.05, 10));
+    for (const y of isBoss ? [0.2, 0.7] : [0.6, 0.7]) {
+      const b = new THREE.Mesh(bandGeo, bandMat);
+      b.position.y = y;
+      clubGroup.add(b);
+    }
+    if (isBoss) {
+      // Brass gada: ribbed ball with a spike
+      const ribs = Array.from({ length: 13 }, (_, i) => {
+        const a = (i / 12) * Math.PI;
+        return new THREE.Vector2(Math.max(0.001, Math.sin(a) * 0.15 * (1 + 0.06 * Math.cos(i * Math.PI))), -Math.cos(a) * 0.15);
+      });
+      const bulb = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(ribs, 18)), goldMat);
+      bulb.position.y = 0.98;
       bulb.castShadow = true;
-      clubGroup.add(bulb);
+      const spike = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.03, 0.12, 8)), goldMat);
+      spike.position.y = 1.17;
+      clubGroup.add(bulb, spike);
     }
     rightArm.elbow.add(clubGroup);
+    props.push(clubGroup);
   }
 
   // Steel thali shield on the left forearm
   if (spec.trait === 'shield') {
     const steel = trackMat(new THREE.MeshStandardMaterial({ color: '#D1D5DB', roughness: 0.28, metalness: 0.85 }));
     const shield = new THREE.Group();
-    shield.position.set(0, -0.2, 0.12);
+    shield.position.set(0, handY + 0.08, 0.13);
     shield.rotation.x = Math.PI / 2;
-    const plate = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 28)), steel);
+    const plate = new THREE.Mesh(
+      trackGeo(new THREE.LatheGeometry([[0.001, 0.03], [0.07, 0.028], [0.085, 0.012], [0.27, 0.008], [0.3, 0.03], [0.345, 0.036], [0.35, 0.024], [0.31, 0.012], [0.28, -0.01], [0.001, -0.012]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 30)),
+      steel
+    );
     plate.castShadow = true;
-    const rim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.34, 0.025, 8, 28)), steel);
-    rim.rotation.x = Math.PI / 2;
     const boss = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.07, 12, 10)), goldMat);
     boss.position.y = 0.03;
     boss.scale.y = 0.6;
-    shield.add(plate, rim, boss);
+    shield.add(plate, boss);
     leftArm.elbow.add(shield);
+    props.push(shield);
   }
 
-  // ── ARTICULATED LEGS ────────────────────────────────────────────────────────
-  const thighGeo = trackGeo(limbGeometry(0.116, 0.09, 0.4));
-  const shinGeo = trackGeo(limbGeometry(0.084, 0.06, 0.36));
-  const clothShinGeo = trackGeo(limbGeometry(0.095, 0.078, 0.36));
-  const shortsHemGeo = trackGeo(new THREE.TorusGeometry(0.098, 0.014, 6, 14));
-  const footGeos = makeFootGeos(trackGeo);
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.09, 10, 8));
-
-  const buildLeg = (side: -1 | 1) => {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.13, -0.06, 0);
-    hips.add(hip);
-
-    const thigh = new THREE.Mesh(thighGeo, pantsMat);
-    thigh.castShadow = true;
-    hip.add(thigh);
-
-    const knee = new THREE.Group();
-    knee.position.y = -0.42;
-    hip.add(knee);
-
-    const kneeCap = new THREE.Mesh(kneeCapGeo, spec.archetype === 'idiot' ? skinMat : pantsMat);
-    kneeCap.scale.set(0.95, 0.9, 1);
-    knee.add(kneeCap);
-
-    if (spec.archetype === 'idiot') {
-      // knee-length shorts: bare shins
-      const hemRing = new THREE.Mesh(shortsHemGeo, pantsMat);
-      hemRing.rotation.x = Math.PI / 2;
-      hemRing.position.y = -0.36;
-      hip.add(hemRing);
-      const shin = new THREE.Mesh(shinGeo, skinMat);
-      shin.castShadow = true;
-      knee.add(shin);
-    } else {
-      const shin = new THREE.Mesh(clothShinGeo, pantsMat);
-      shin.castShadow = true;
-      knee.add(shin);
-    }
-
-    const foot = chappalFoot(footGeos, extremityMat, sandalMat, strapMat);
-    foot.position.set(0, -0.36, 0);
-    knee.add(foot);
-
-    return { hip, knee };
-  };
-
-  const leftLeg = buildLeg(-1);
-  const rightLeg = buildLeg(1);
-
-  // Chappal Chacha holds a bright blue rubber village slipper ready to hurl!
+  // Slipper (or cricket ball) ready to hurl
   if (spec.archetype === 'ranged') {
-    const chappalMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.65, metalness: 0.05 })
-    );
-    const strapMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.7 })
-    );
     const slipper = new THREE.Group();
-    slipper.position.set(0, -0.27, 0.07);
-    const sole = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.03, 0.28)), chappalMat);
-    const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.05, 0.012, 6, 10, Math.PI)), strapMat);
-    strap.position.set(0, 0.02, 0.03);
-    slipper.add(sole, strap);
+    slipper.position.set(0, handY, 0.06);
+    if (spec.trait === 'bowler') {
+      const ball = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 14, 10)), trackMat(new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.4 })));
+      const seam = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.055, 0.005, 5, 20)), trackMat(new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.7 })));
+      seam.rotation.x = 0.5;
+      slipper.add(ball, seam);
+    } else {
+      const sole = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(0.11, 0.03, 0.28, 3, 0.014)), trackMat(new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.65, metalness: 0.05 })));
+      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.05, 0.012, 6, 10, Math.PI)), trackMat(new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.7 })));
+      strap.position.set(0, 0.02, 0.03);
+      slipper.add(sole, strap);
+    }
     rightArm.elbow.add(slipper);
+    props.push(slipper);
+  }
+  // Bullhorn Bhai's loudspeaker
+  if (spec.trait === 'screamer') {
+    const horn = new THREE.Group();
+    horn.position.set(0, handY, 0.06);
+    horn.rotation.x = Math.PI * 0.62;
+    const cone = new THREE.Mesh(trackGeo(new THREE.LatheGeometry([[0.03, -0.1], [0.036, 0.02], [0.06, 0.12], [0.12, 0.24], [0.13, 0.24], [0.066, 0.11], [0.001, 0.0]].map(([x, y]) => new THREE.Vector2(x, y)), 18)), trackMat(new THREE.MeshStandardMaterial({ color: '#F1EADB', roughness: 0.5 })));
+    const back = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 12)), trackMat(new THREE.MeshStandardMaterial({ color: '#C4231F', roughness: 0.6 })));
+    back.position.y = -0.1;
+    horn.add(cone, back);
+    rightArm.elbow.add(horn);
+    props.push(horn);
   }
 
   // Raju Splendor rides a glossy 3D Indian Village Motorbike (hidden once knocked off!)
@@ -1192,12 +802,9 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   }
 
   // Spinning 3D stars above head when enemy enters Dizzy FINISH! or KO state (zero GC!)
-  const dizzyStarsGroup = new THREE.Group();
   dizzyStarsGroup.position.set(0, 0.5, 0);
   dizzyStarsGroup.visible = false;
-  const starMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: '#FDE047' })
-  );
+  const starMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FDE047' }));
   const starGeo = trackGeo(new THREE.OctahedronGeometry(0.085, 0));
   for (let s = 0; s < 4; s++) {
     const angle = (s / 4) * Math.PI * 2;
@@ -1214,9 +821,9 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
   const xMat = trackMat(new THREE.MeshBasicMaterial({ color: '#141210' }));
   const swirlRingGeo = trackGeo(new THREE.TorusGeometry(0.044, 0.009, 6, 16));
   const swirlMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF08A' }));
-  [-0.074, 0.074].forEach((ex) => {
+  [-0.064, 0.064].forEach((ex) => {
     const eyeSocket = new THREE.Group();
-    eyeSocket.position.set(ex, 0.046, 0.228);
+    eyeSocket.position.set(ex * hs, 0.012 * hs, 0.196 * hs);
     const ring = new THREE.Mesh(swirlRingGeo, swirlMat);
     const bar1 = new THREE.Mesh(xBarGeo, xMat);
     bar1.rotation.z = Math.PI / 4;
@@ -1264,35 +871,20 @@ export function createVillageThugRig(spec: VillageThugSpec): VillageThugRig {
     root.add(bossRageAura);
   }
 
-  // Performance: merge each joint's own static parts into one mesh per material (joints still animate)
-  const joints: THREE.Object3D[] = [root, hips, torso, headGroup, leftArm.shoulder, leftArm.elbow, rightArm.shoulder, rightArm.elbow, leftLeg.hip, leftLeg.knee, rightLeg.hip, rightLeg.knee];
-  const keep = new Set<THREE.Object3D>([...joints, dizzyStarsGroup, dizzyEyesGroup, shadowDisc]);
-  if (bossRageAura) keep.add(bossRageAura);
-  if (bikeGroup) keep.add(bikeGroup);
-  const flashSet = new Set<THREE.Material>(hitFlashMaterials);
-  for (const j of joints) {
-    keep.delete(j);
-    mergeStatic(j, keep, (g) => void trackGeo(g), {
-      bakeColor: true,
-      special: new Set<THREE.Material>([faceSkinMat]),
-      flash: flashSet,
-      onClone: (_orig, copy, flash) => {
-        materials.push(copy);
-        if (flash) hitFlashMaterials.push(copy);
-      },
-    });
-    keep.add(j);
-  }
+  // Performance: each thing he carries becomes one mesh per material
+  for (const g of props) mergeStatic(g, new Set<THREE.Object3D>(), (x) => void trackGeo(x), { bakeColor: true });
   stylizeCharacter(root);
 
   const dispose = () => {
-    geometries.forEach((g) => g.dispose());
+    geometries.forEach((g) => g.dispose()); // the sculpts themselves are shared and stay loaded
     materials.forEach((m) => m.dispose());
     textures.forEach((t) => t.dispose());
   };
 
   return {
     root,
+    bodyRoot: bodyScale,
+    face: (headGroup.userData.face as FaceState | undefined) ?? null,
     hips,
     torso,
     headGroup,
@@ -1371,12 +963,12 @@ export function applyThugPose(
       // Crisp arcade white flash on landed hits!
       rig.hitFlashMaterials[i].emissive.setRGB(flash * 0.96, flash * 0.96, flash * 0.96);
     } else if (action === 'dizzy') {
-      rig.hitFlashMaterials[i].emissive.setRGB(windupPulse * 0.85, windupPulse * 0.72, 0.08);
+      rig.hitFlashMaterials[i].emissive.setRGB(windupPulse * 0.4, windupPulse * 0.32, 0.03);
     } else if (windupPulse > 0) {
-      rig.hitFlashMaterials[i].emissive.setRGB(windupPulse * 0.95, windupPulse * 0.52, 0.04);
+      rig.hitFlashMaterials[i].emissive.setRGB(windupPulse * 0.42, windupPulse * 0.15, 0.01); // the clothes stay readable under the glow
     } else if (phase2Rage && action !== 'ko') {
       const glow = 0.16 + Math.sin(time * 9) * 0.08;
-      rig.hitFlashMaterials[i].emissive.setRGB(glow * 1.1, glow * 0.45, 0.02);
+      rig.hitFlashMaterials[i].emissive.setRGB(glow * 0.8, glow * 0.2, 0.01);
     } else {
       rig.hitFlashMaterials[i].emissive.setRGB(0, 0, 0);
     }
@@ -1386,9 +978,9 @@ export function applyThugPose(
   const isHurtFace = flash > 0.06 || action === 'hitstun';
   const baseSkin = rig.faceSkinMat.userData.baseColor as THREE.Color | undefined;
   if (isHurtFace) {
-    rig.faceSkinMat.color.setRGB(1.0, 0.36, 0.32);
-    rig.faceSkinMat.emissive.setRGB(0.55 * Math.max(0.5, flash), 0.05, 0.04);
-    rig.headGroup.scale.set(1.09, 0.87, 1.04);
+    rig.faceSkinMat.color.setRGB(1.0, 0.62, 0.56);
+    rig.faceSkinMat.emissive.setRGB(0.26 * Math.max(0.4, flash), 0.02, 0.02);
+    rig.headGroup.scale.set(1.06, 0.92, 1.03);
   } else if (isDizzyOrKo) {
     if (baseSkin) rig.faceSkinMat.color.copy(baseSkin).lerp(new THREE.Color('#E2E8C8'), 0.25);
     rig.faceSkinMat.emissive.setRGB(0.08, 0.08, 0.02);
@@ -1728,6 +1320,18 @@ export function applyThugPose(
     }
   }
 
+  // Recorded movement for walking, being hit, falling, lying and getting up (leg kicks keep their own buckle)
+  const legHit = action === 'hitstun' && rig.hitKind === 2 && !rig.hitBack;
+  const recorded =
+    (action === 'walk' || action === 'idle' || action === 'attack' || action === 'knockdown' || action === 'ko' || (action === 'hitstun' && !legHit)) &&
+    applyMocap(rig as unknown as ArticulatedFighterRig, action, phase, time, rig.hitBack && action !== 'walk' ? 1 : 0);
+  if (!recorded) rig.root.userData.bodyGround = false;
+  if (rig.face) animateFace(rig.face, FACE_OF[action] ?? action, phase, hitFlash);
+  if (recorded) {
+    keepFeetDown(rig, action);
+    return;
+  }
+
   // Strict anatomical anti-clipping clamps for all enemy limbs
   rig.leftShoulder.rotation.z = THREE.MathUtils.clamp(rig.leftShoulder.rotation.z, -1.4, -0.06);
   rig.rightShoulder.rotation.z = THREE.MathUtils.clamp(rig.rightShoulder.rotation.z, 0.06, 1.4);
@@ -1737,6 +1341,28 @@ export function applyThugPose(
   rig.rightHip.rotation.z = 0.05;
   rig.leftKnee.rotation.x = THREE.MathUtils.clamp(rig.leftKnee.rotation.x, 0.08, 1.95);
   rig.rightKnee.rotation.x = THREE.MathUtils.clamp(rig.rightKnee.rotation.x, 0.08, 1.95);
+  keepFeetDown(rig, action);
+}
+
+/** which hero expression suits what he is doing (faceAnim.ts) */
+const FACE_OF: Partial<Record<ThugAction, string>> = {
+  windup: 'block', attack: 'combo_finisher', clinched: 'hitstun', slammed: 'thrown', bowled: 'thrown', dizzy: 'wakeup', taunt: 'victory',
+  rear_grab: 'lp', boss_roar: 'roar', boss_shockwave: 'combo_finisher',
+};
+const AIRBORNE = new Set<ThugAction>(['slammed', 'bowled', 'boss_shockwave', 'knockdown', 'ko']);
+const _sole = new THREE.Vector3();
+/** Poses turn hips and knees freely: shift the body so the lowest sole (or whatever touches the floor when he is down) rests on it */
+function keepFeetDown(rig: VillageThugRig, action: ThugAction) {
+  if (rig.root.userData.bodyGround) {
+    settleBody(rig as unknown as ArticulatedFighterRig);
+    return;
+  }
+  rig.bodyRoot.position.y = 0;
+  if (AIRBORNE.has(action)) return;
+  rig.root.updateMatrixWorld(true);
+  let low = Infinity;
+  for (const s of rig.root.userData.solePoints as THREE.Object3D[]) low = Math.min(low, s.getWorldPosition(_sole).y);
+  rig.bodyRoot.position.y = THREE.MathUtils.clamp(0.006 - (low - rig.root.matrixWorld.elements[13]), -0.35, 0.35);
 }
 
 /** Raju's red Splendor motorbike (front is +Z). Shared by Raju and the parked/rideable street bike. */

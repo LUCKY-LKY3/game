@@ -43,6 +43,7 @@ const ACTIVE: Record<string, number> = {
   combo_finisher: 0.11 / 0.42,
   spinning_heel_kick: 0.1 / 0.38,
   axe_kick: 0.17 / 0.42,
+  attack: 0.36, // cousins: their hit lands 0.08-0.22 s into the swing
 };
 const rawClip = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).has('clip') : false; // debug: ?clip=slash_0 plays a clip straight, phase 0..1
 const forced = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mclip') : null; // debug: ?mclip=hook_0
@@ -139,7 +140,13 @@ const MOVES: Record<string, Moves> = {
     },
   },
 };
-const movesOf = (rig: ArticulatedFighterRig): Moves => MOVES[(rig.root.userData as { fighterId?: string }).fighterId ?? ''] ?? CHET;
+// The arcade bosses, meaner cousins of the same ideas
+MOVES.boss_sam = { idle: null, walk: 'walk_macho', sets: { lp: ['chop_4', 'hook_1', 'reverse_0'], lp2: ['chop_1', 'hook_2'], rp: ['hammer_0', 'hammer_1', 'chop_0'], kick: ['kick_1', 'kickb_2'], combo_finisher: ['hammer_1', 'hammer_2'] } };
+MOVES.boss_mirchi = { idle: null, walk: 'walk_cool', sets: { lp: ['slash_0', 'jab_1', 'slash_1'], lp2: ['slash_2', 'cross_2'], rp: ['slash_1', 'upper_2', 'chop_2'], combo_finisher: ['spin_0', 'spin_1', 'kickb_0'], spinning_heel_kick: ['spin_0', 'spin_1', 'kickb_0'] } };
+MOVES.boss_bhim = { idle: 'idle', idleRate: 0.8, walk: 'walk_macho', sets: { lp: ['jab_0', 'jab_2', 'jab_3'], lp2: ['cross_1', 'cross_3', 'hook_1'], rp: ['upper_0', 'upper_1', 'hook_2', 'bag_0'], kick: ['kick_2', 'kick_4'], combo_finisher: ['bag_0', 'rage_0', 'upper_1'] } };
+MOVES.boss_bagula = { idle: 'idle', idleRate: 0.6, walk: 'walk_posh', sets: { lp: ['reverse_0', 'jab_0', 'slash_0'], lp2: ['reverse_1', 'chop_4'], rp: ['reverse_2', 'reverse_3', 'chop_1'] } };
+MOVES.boss_mooch = { idle: null, walk: 'walk_macho', sets: { lp: ['chop_4', 'slash_0', 'reverse_1'], lp2: ['chop_0', 'hook_2', 'slash_2'], rp: ['hammer_0', 'hammer_2', 'chop_2'], kick: ['kick_1', 'kickb_1', 'kickb_2'], combo_finisher: ['hammer_0', 'hammer_1', 'hammer_2'] } };
+const movesOf = (rig: ArticulatedFighterRig): Moves => (rig.root.userData as { moves?: Moves }).moves ?? MOVES[(rig.root.userData as { fighterId?: string }).fighterId ?? ''] ?? CHET;
 /** his standing guard, or null when his stance is keyed */
 function sampleGuard(rig: ArticulatedFighterRig, time: number, out: THREE.Quaternion[]): boolean {
   const m = movesOf(rig);
@@ -371,11 +378,11 @@ function riseIntoStep(rig: ArticulatedFighterRig, time: number) {
 
 // What can touch the floor when he is not simply standing: joint, offset in its local space, radius
 const _bp = new THREE.Vector3();
-const GIRTH: Record<string, number> = { qari_jaleel: 0.88, rebel_aviator: 1.2, rebel_tactician: 1.5, rebel_enforcer: 0.9, rebel_shadow: 0.84 };
+const GIRTH: Record<string, number> = { qari_jaleel: 0.88, rebel_aviator: 1.2, rebel_tactician: 1.5, rebel_enforcer: 0.9, rebel_shadow: 0.84, boss_sam: 1.8, boss_mirchi: 1.1, boss_bhim: 1.85, boss_bagula: 1.3, boss_mooch: 2.2 };
 /** Rest the body on the floor by its lowest point (feet, knees, seat, back, elbows, hands or head) */
 export function settleBody(rig: ArticulatedFighterRig) {
   const r = rig;
-  const g = GIRTH[(rig.root.userData as { fighterId?: string }).fighterId ?? ''] ?? 1; // how thick he is next to Chet
+  const g = (rig.root.userData as { girth?: number }).girth ?? GIRTH[(rig.root.userData as { fighterId?: string }).fighterId ?? ''] ?? 1; // how thick he is next to Chet
   const pts: [THREE.Object3D, number, number, number, number][] = [
     [r.headGroup, 0, 0.16, 0, 0.15],
     [r.torso, 0, 0.36, 0, 0.17],
@@ -450,7 +457,9 @@ export function applyMocap(rig: ArticulatedFighterRig, action: string, phase: nu
         qa[1].slerp(_lean.setFromAxisAngle(_ax.set(1, 0, 0), -0.18).premultiply(qa[1]), w * 0.6);
       }
     } else {
-      const u = phase < ar ? (phase / ar) * imp : imp + ((phase - ar) / (1 - ar)) * (1 - imp);
+      // cousins swing out of a held wind-up, so skip the clip's own slow start
+      const from = action === 'attack' ? 0.45 * imp : 0;
+      const u = phase < ar ? from + (phase / ar) * (imp - from) : imp + ((phase - ar) / (1 - ar)) * (1 - imp);
       sample(clip, u, qa);
     }
   } else {

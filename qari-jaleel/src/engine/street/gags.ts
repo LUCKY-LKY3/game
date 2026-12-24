@@ -337,7 +337,7 @@ export function stepGags(this: StreetBrawlEngine, dt: number) {
     g.chaiTimer = this.dailyMod === 'chai_rush' ? 14 + Math.random() * 6 : 55 + Math.random() * 30;
     const rig = createVillageThugRig(CHAI_WALLAH);
     const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.22, 12), new THREE.MeshStandardMaterial({ color: '#D1D5DB', metalness: 0.8, roughness: 0.25 }));
-    kettle.position.set(0, -0.42, 0.08);
+    kettle.position.set(0, -0.5, 0.05);
     rig.rightElbow.add(kettle);
     const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
     const x = this.cameraX - dir * 9;
